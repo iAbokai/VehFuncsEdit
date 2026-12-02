@@ -63,7 +63,7 @@ uintptr_t AtomicAlphaCallBack;
 uint32_t txdIndexStart;
 VehicleExtendedData<ExtendedData> xData;
 fstream lg;
-bool IVFinstalled = false, APPinstalled = false, VehIKInstalled = false, bFirstFrame = false, bFirstScriptFrame = false, bInitPatched = false, bNewFrame = false, bIndieVehicles = false;
+bool IVFinstalled = false, APPinstalled = false, bFirstFrame = false, bFirstScriptFrame = false, bInitPatched = false, bNewFrame = false, bIndieVehicles = false;
 CVehicle *curVehicle;
 bool noChassis = false;
 bool ignoreCrashInfo = false;
@@ -124,6 +124,7 @@ float iniDefaultSteerAngle = 100.0f;
 bool iniLogNoTextureFound = false;
 bool iniLogModelRender = false;
 bool iniShowCrashInfos = true;
+bool iniAnimatedSteeringWheels = true;
 
 // IndieVehicles
 
@@ -180,6 +181,7 @@ public:
 			iniShowCrashInfos = ini.ReadInteger("Test", "ShowCrashInfos", 0);
 			iniDefaultDirtMult = ini.ReadFloat("Settings", "DefaultDirtMult", 1.0f);
 			iniDefaultSteerAngle = ini.ReadFloat("Settings", "DefaultSteerAngle", 100.0f);
+			iniAnimatedSteeringWheels = ini.ReadInteger("Settings", "AnimatedSteeringWheels", 1) != 0;
 			if (ini.ReadInteger("Settings", "NoSwingingChassis", 0) == 1)
 			{
 				MakeInline<0x006AC104, 0x006AC104 + 7>([](reg_pack& regs)
@@ -489,16 +491,6 @@ public:
 			}
 			
 			LoadProperShadersApi();
-
-			HINSTANCE moduleVehIK = GetModuleHandleA("VehIK.asi");
-			if (moduleVehIK) {
-
-				VehIKInstalled = true;
-			}
-			else {
-				VehIKInstalled = false;
-				lg << "Info: VehIK isn't installed" << std::endl;
-			}
 
 			// Preprocess hierarchy find damage atomics to apply damageable
 			MakeCALL(0x4C9173, Patches::FindDamage::CustomFindDamageAtomics, true);
@@ -1848,7 +1840,7 @@ public:
 				}
 
 				// Steer
-				if (!VehIKInstalled) {
+				if (iniAnimatedSteeringWheels) {
 					found = name.find("f_steer");
 					if (found != string::npos)
 					{
@@ -1865,7 +1857,7 @@ public:
 			{
 				if (!IVFinstalled) {
 					ExtendedData &xdata = xData.Get(vehicle);
-					if (!VehIKInstalled) {
+					if (iniAnimatedSteeringWheels) {
 						found = name.find("movsteer");
 						if (found != string::npos)
 						{
@@ -1894,7 +1886,7 @@ public:
 				}
 				if (!APPinstalled) {
 					ExtendedData &xdata = xData.Get(vehicle);
-					if (!VehIKInstalled) {
+					if (iniAnimatedSteeringWheels) {
 						found = name.find("steering_dummy");
 						if (found != string::npos)
 						{
