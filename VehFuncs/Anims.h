@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin.h"
+#include <vector>
 
 using namespace std;
 
@@ -13,6 +14,12 @@ public:
 	bool opening;
 	unsigned int nextTimeToOpen;
 
+	// Read from the node name the first time the part moves
+	bool parsed;
+	float speedValue;
+	float ax, ay, az;
+	float x, y, z;
+
 	F_an(RwFrame *newframe)
 	{
 		frame = newframe;
@@ -21,7 +28,11 @@ public:
 		submode = 0;
 		opening = false;
 		nextTimeToOpen = 0;
+		parsed = false;
+		speedValue = 0.0f;
+		ax = ay = az = 0.0f;
+		x = y = z = 0.0f;
 	}
 };
 
-void ProcessAnims(CVehicle *vehicle, list<F_an*> &items);
+void ProcessAnims(CVehicle *vehicle, vector<F_an*> &items);

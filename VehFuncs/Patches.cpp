@@ -86,7 +86,8 @@ namespace Patches
 				}
 				else
 				{
-					if (*(float*)0x00C88024 < pow(LODdist, 3)) {
+					const double dist = LODdist;
+					if (*(float*)0x00C88024 < dist * dist * dist) {
 						valid = false;
 						return;
 					}
@@ -107,7 +108,8 @@ namespace Patches
 					else
 					{
 						LODdist *= -1.0f;
-						if (*(float*)0x00C88024 > pow(LODdist, 3)) {
+						const double dist = LODdist;
+						if (*(float*)0x00C88024 > dist * dist * dist) {
 							valid = false;
 							return;
 						}
@@ -584,13 +586,13 @@ namespace Patches
 				RwV3d *point = (RwV3d*)(regs.esp + 0x54);
 				RwV3d *outpoint = (RwV3d*)(regs.esp + 0x44);
 
-				const string name = GetFrameNodeName(xdata.coplightFrame);
-				if (name.length() >= 16) 
+				const char *name = GetFrameNodeName(xdata.coplightFrame);
+				if (strlen(name) >= 16) 
 				{
 					//f_coplightFFFFFF
 					if (name[10] != '_') 
 					{
-						int rgb = stoi(&name[10], 0, 16);
+						int rgb = ParseInt(name + 10, 0, 16);
 						if (rgb != 0x000000) 
 						{
 							regs.eax = rgb / 0x10000;            //R
@@ -646,8 +648,8 @@ namespace Patches
 				point->y = framePos->y;
 				point->z = framePos->z;
 
-				const string name = GetFrameNodeName(xdata.coplightFrame);
-				if (name[10] == 'f')
+				const char *name = GetFrameNodeName(xdata.coplightFrame);
+				if (strlen(name) > 10 && name[10] == 'f')
 				{
 					*(uintptr_t*)(regs.esp - 0x4) = 0x6ABC1E;
 				}
@@ -678,7 +680,7 @@ namespace Patches
 
 			if (len > 1) {
 
-				if (isdigit(txdName[len - 1]))
+				if (isdigit((unsigned char)txdName[len - 1]))
 				{
 					// ignore 'radar' txds, just a little performance improvement, because 'GetModelInfo' isn't so fast
 					if (len >= 7 && txdName[0] == 'r' && txdName[1] == 'a' && txdName[2] == 'd' && txdName[3] == 'a' && txdName[4] == 'r')
@@ -689,7 +691,7 @@ namespace Patches
 						if (txdName[0] == 'v' && strncmp(txdName, "vehicle", 7) == 0)
 						{
 							int arrayIndex = txdName[len - 1] - '0' - 2; // first is 2
-							if (arrayIndex < 4) {
+							if (arrayIndex >= 0 && arrayIndex < 4) {
 								vehicletxdIndexArray[arrayIndex] = txdId;
 								CTxdStore::AddRef(vehicletxdIndexArray[arrayIndex]);
 								anyAdditionalVehicleTxd = true;
@@ -701,21 +703,19 @@ namespace Patches
 							}
 						}
 
-						do
+						// Cut the trailing number, and the '_' before it if any
+						size_t cut = len;
+						while (cut > 0)
 						{
-							len--;
-							if (txdName[len] == '_')
-							{
-								len--;
-								break;
-							}
-						} while (isdigit(txdName[len]));
-
-						len++;
+							cut--;
+							if (txdName[cut] == '_') break;
+							if (!isdigit((unsigned char)txdName[cut])) { cut++; break; }
+						}
 
 						char modelTxdName[32];
-						strncpy(modelTxdName, txdName, (len));
-						modelTxdName[len] = 0;
+						if (cut >= sizeof(modelTxdName)) return;
+						strncpy(modelTxdName, txdName, cut);
+						modelTxdName[cut] = 0;
 
 						CBaseModelInfo *modelInfo;
 
@@ -758,6 +758,7 @@ namespace Patches
 		{
 			ExtendedData &xdata = xData.Get(mob);
 			if (xdata.hitchFrame == nullptr) return false;
+			if (!IsFrameOwnedBy(xdata.hitchFrame, mob)) return false; // the node no longer exists
 
 			RpAtomic * atomic = (RpAtomic*)GetFirstObject(xdata.hitchFrame);
 			if (atomic) if (atomic->object.object.flags & 0x4) {}

@@ -1,3 +1,4 @@
 #pragma once
-#include "plugin.h"
-void ProcessShake(CVehicle *vehicle, list<RwFrame*> &frames);
+#include "VehFuncsCommon.h"
+ShakePart ReadShakePart(RwFrame *frame);
+void ProcessShake(CVehicle *vehicle, vector<ShakePart> &parts);

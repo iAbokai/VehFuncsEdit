@@ -10,6 +10,7 @@
 #include "Utilities.h"
 #include "CPedModelInfo.h"
 #include "CModelInfo.h"
+#include "CPools.h"
 #include "Soundize\Soundize.h"
 #include <bitset>
 
@@ -51,6 +52,9 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 	const string name = GetFrameNodeName(frame);
 	size_t found;
 
+	// Text from a position on, or "" when the name ends before it
+	auto at = [&name](size_t pos) { return pos < name.length() ? &name[pos] : ""; };
+
 	//if (useLog) lg << "Charac: Processing node: " << name << "\n";
 
 	found = name.find("="); // For performance
@@ -68,20 +72,21 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 
 				ExtendedData &xdata = xData.Get(vehicle);
 
-				if (name[found + 5] == '-')
+				if (*at(found + 5) == '-')
 				{
-					int digit2 = name[found + 6] - '0';
+					int digit2 = *at(found + 6) - '0';
+					if (digit2 < digit1) digit2 = digit1; // Random(n, n - 1) divides by zero
 
 					srand((xdata.randomSeed + xdata.randomSeedUsage));
 					xdata.randomSeedUsage++;
 
 					paintjob = Random(digit1, digit2);
 					if (useLog) lg << "Charac: Found 'pj' (paintjob). Calculated from '-' result '" << paintjob << "' at '" << name << "'\n";
-					if (name[found + 7] == 'c') preserveColor = true;
+					if (*at(found + 7) == 'c') preserveColor = true;
 				}
 				else
 				{
-					if (name[found + 5] == 'c') preserveColor = true;
+					if (*at(found + 5) == 'c') preserveColor = true;
 					paintjob = digit1;
 					if (useLog) lg << "Charac: Found 'pj' (paintjob). Set '" << digit1 << "' at '" << name << "'\n";
 				}
@@ -159,8 +164,9 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 			found = name.find("_mdpmnpc=");
 			if (found != string::npos)
 			{
+				// A missing value used to throw, or read past the end of the name
 				int i = 9;
-				int num = stoi(&name[found + i]);
+				int num = ParseInt(at(found + i), -1);
 
 				i++;
 				do {
@@ -168,7 +174,7 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 				} while ((found + i) < name.length() && name[found + i] != ',');
 
 				i++;
-				float minVol = stof(&name[found + i]);
+				float minVol = ParseFloat(at(found + i));
 				i++;
 
 				do {
@@ -176,7 +182,7 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 				} while ((found + i) < name.length() && name[found + i] != '-');
 				i++;
 
-				float maxVol = stof(&name[found + i]);
+				float maxVol = ParseFloat(at(found + i));
 
 				if (useLog) lg << "MDPM: Found '_mdpmnpc' (MDPM NPC) chances '" << num << " vol " << minVol << "-" << maxVol << "'\n";
 				ExtendedData &xdata = xData.Get(vehicle);
@@ -199,9 +205,9 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 
 				fdigit1 = digit1 * 1.6666f;
 
-				if (name[found + 6] == '-')
+				if (*at(found + 6) == '-')
 				{
-					int digit2 = name[found + 7] - '0';
+					int digit2 = *at(found + 7) - '0';
 					fdigit2 = digit2 * 1.6666f;
 
 					srand((xdata.randomSeed + xdata.randomSeedUsage));
@@ -216,6 +222,9 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 					if (useLog) lg << "Charac: Found 'drt' (dirty). Set '" << dirtyLevel << "' at '" << name << "'\n";
 				}
 
+				// The game indexes its dirt textures with this value
+				if (dirtyLevel > 15.0f) dirtyLevel = 15.0f;
+
 				xdata.dirtyLevel = dirtyLevel;
 			}
 		} //end of no ReSearch
@@ -224,8 +233,9 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 		found = name.find("_se=");
 		if (found != string::npos)
 		{
+			const int noValue = -0x7FFFFFFF;
 			int i = 4;
-			int sound1 = stoi(&name[found + i]);
+			int sound1 = ParseInt(at(found + i), noValue);
 
 			do {
 				++i;
@@ -234,9 +244,12 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 				}
 			} while (name[found + i] != ',');
 
+			int sound2 = noValue;
 			if ((found + i) <= 22 && (found + i) < name.length() && name[found + i] == ',') {
-				++i;
-				int sound2 = stoi(&name[found + i]);
+				sound2 = ParseInt(at(found + i + 1), noValue);
+			}
+
+			if (sound1 != noValue && sound2 != noValue) {
 				if (useLog) lg << "Charac: Found '_se=' (sound engine) to sound 1 '" << sound1 << "' sound 2 '" << sound2 << "'\n";
 				vehicle->m_vehicleAudio.m_nEngineAccelerateSoundBankId = sound1;
 				vehicle->m_vehicleAudio.m_nEngineDecelerateSoundBankId = sound2;
@@ -402,7 +415,8 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 		// Paintjob
 		if (xdata.paintjob >= 0) 
 		{
-			if ((int)xdata.paintjob > 0) {
+			// A model has 4 paintjob slots at most
+			if ((int)xdata.paintjob > 0 && (int)xdata.paintjob <= 4) {
 				if (useLog) lg << "Charac: Applying paintjob: " << (int)xdata.paintjob << " keep color " << (bool)xdata.flags.bPreservePaintjobColor << "\n";
 				vehicle->m_nVehicleFlags.bDontSetColourWhenRemapping = xdata.flags.bPreservePaintjobColor;
 				vehicle->SetRemap(xdata.paintjob - 1);
@@ -456,9 +470,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 
 							int rand = Random(0, (xdata.occupantsModels.size() - 1));
 
-							list<int>::iterator it = xdata.occupantsModels.begin();
-							advance(it, rand);
-							int model = *it;
+							int model = xdata.occupantsModels[rand];
 
 							if (useLog) lg << "Charac: Changing driver from '_oc': " << model << "\n";
 
@@ -509,9 +521,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 							do {
 								int rand = Random(0, (xdata.occupantsModels.size() - 1));
 
-								list<int>::iterator it = xdata.occupantsModels.begin();
-								advance(it, rand);
-								model = *it;
+								model = xdata.occupantsModels[rand];
 
 								if (i != 0) break; // Don't do this for back seats
 
@@ -528,7 +538,16 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 							else
 							{
 								if (useLog) lg << "Charac: Adding passenger " << (i + 1) << " model " << model << "\n";
-								if (LoadModel(model))
+
+								// The ID comes from model node names: it must really be a ped (7 = ped model info)
+								CBaseModelInfo *baseModelInfo = (model > 0) ? CModelInfo::GetModelInfo(model) : nullptr;
+
+								// Creating a ped with a full ped pool crashes the game
+								if (CPools::ms_pPedPool->GetNoOfFreeSpaces() == 0)
+								{
+									if (useLog) lg << "Charac: No passenger added: ped pool is full\n";
+								}
+								else if (baseModelInfo && baseModelInfo->GetModelType() == 7 && LoadModel(model))
 								{
 									CVector pos;
 									pos.x = vehicle->m_placement.m_vPosn.x;
@@ -538,8 +557,11 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 									if (useLog) lg << "Charac: creating ped " << (i + 1) << " model " << model << "\n";
 									pass = CPopulation::AddPed((ePedType)modelInfo->m_nPedType, model, pos, 0);
 									if (useLog) lg << "Charac: ped created, get door " << (i + 1) << " model " << model << "\n";
-									int doorNodeId = CCarEnterExit::ComputeTargetDoorToEnterAsPassenger(vehicle, i);
-									CCarEnterExit::SetPedInCarDirect(pass, vehicle, doorNodeId, false);
+									if (pass)
+									{
+										int doorNodeId = CCarEnterExit::ComputeTargetDoorToEnterAsPassenger(vehicle, i);
+										CCarEnterExit::SetPedInCarDirect(pass, vehicle, doorNodeId, false);
+									}
 									MarkModelAsNoLongerNeeded(model);
 								}
 								else if (useLog) lg << "ERROR: Model doesn't exist! " << model << "\n";
@@ -573,7 +595,11 @@ void SetCharacteristicsForIndieHandling(CVehicle * vehicle, bool bReSearch)
 			vehicle->m_nHandlingFlags.bSwingingChassis = xdata.swingingChassis;
 			vehicle->m_pHandlingData->m_nHandlingFlags.m_bSwingingChassis = xdata.swingingChassis;
 			CAutomobile *automobile = reinterpret_cast<CAutomobile*>(vehicle);
-			if (xdata.swingingChassis == 1) {
+			const int subClass = vehicle->m_nVehicleSubClass;
+			if (subClass == VEHICLE_BIKE || subClass == VEHICLE_BMX || subClass == VEHICLE_BOAT || subClass == VEHICLE_TRAIN) {
+				// No swinging chassis data: writing it would corrupt the vehicle
+			}
+			else if (xdata.swingingChassis == 1) {
 				// ref 6B0F3B
 				int modelId = vehicle->m_nModelIndex;
 				float angle = 0.02f;

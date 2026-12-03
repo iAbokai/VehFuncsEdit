@@ -1,2 +1,4 @@
 #pragma once
-void ProcessSteer(CVehicle *vehicle, list<RwFrame*> &frames);
+#include "VehFuncsCommon.h"
+SteerPart ReadSteerPart(RwFrame *frame);
+void ProcessSteer(CVehicle *vehicle, vector<SteerPart> &parts);

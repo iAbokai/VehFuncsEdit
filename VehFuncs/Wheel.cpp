@@ -21,7 +21,7 @@ void SetWheel(RwFrame * frame[6], CVehicle * vehicle)
 	{
 		if (frame[j])
 		{
-			if (frame[j]->object.parent && FRAME_EXTENSION(frame[j])->owner == vehicle)
+			if (IsFrameOwnedBy(frame[j], vehicle))
 			{
 				const string name = GetFrameNodeName(frame[j]);
 
@@ -61,11 +61,11 @@ void SetWheel(RwFrame * frame[6], CVehicle * vehicle)
 						}
 						if (wheelId)
 						{
-							RwFrame * wheelFrame;
+							RwFrame * wheelFrame = nullptr;
 							if (subClass == 9 || subClass == 10) {
 								wheelFrame = CClumpModelInfo::GetFrameFromId(vehicle->m_pRwClump, wheelId);
 							}
-							else
+							else if (subClass != 5 && subClass != 6) // boats (5) and trains (6) have no car nodes
 							{
 								wheelFrame = reinterpret_cast<CAutomobile*>(vehicle)->m_aCarNodes[wheelId]; // this doesn't work for bikes, idkw
 							}
@@ -85,11 +85,11 @@ void SetWheel(RwFrame * frame[6], CVehicle * vehicle)
 					}
 				}
 				DestroyNodeHierarchyRecursive(frame[j]->child);
+				DestroyFrameAtomics(frame[j]);
 				RwFrameDestroy(frame[j]);
-				continue;
 			}
 		}
-		ExtendedData &xdata = xData.Get(vehicle);
-		xdata.wheelFrame[j] = nullptr;
+		// frame is xdata.wheelFrame: don't keep pointers to the destroyed nodes
+		frame[j] = nullptr;
 	}
 }

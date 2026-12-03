@@ -2,69 +2,59 @@
 #include "NodeName.h"
 #include "MatrixBackup.h"
 
-void ProcessPedal(CVehicle *vehicle, list<RwFrame*> &frames, int mode)
+PedalPart ReadPedalPart(RwFrame *frame)
 {
-	// Taken by reference: this used to copy the whole list every frame, for
-	// every vehicle on screen.
-	for (list<RwFrame*>::iterator it = frames.begin(); it != frames.end(); )
+	static const char *const keys[3] = { "_ax=", "_ay=", "_az=" };
+
+	const char *name = GetFrameNodeName(frame);
+	PedalPart part = {};
+	part.frame = frame;
+
+	for (int i = 0; i < 3; i++)
 	{
-		RwFrame *frame = *it;
-		const bool keep = frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle;
-		if (keep) ++it; else it = frames.erase(it);
-
-		if (keep)
+		if (const char *found = strstr(name, keys[i]))
 		{
-			RestoreMatrixBackup(&frame->modelling, FRAME_EXTENSION(frame)->origMatrix);
-
-			if (vehicle->m_nVehicleFlags.bEngineOn && vehicle->m_fHealth > 0 && !vehicle->m_nVehicleFlags.bEngineBroken && !vehicle->m_nVehicleFlags.bIsDrowning)
-			{
-				ExtendedData &xdata = xData.Get(vehicle);
-
-				const string name = GetFrameNodeName(frame);
-				size_t found;
-
-				float angle = 0.0;
-				float pedal;
-
-				if (mode == 1)
-				{
-					pedal = xdata.smoothGasPedal;
-				}
-				else 
-				{
-					pedal = xdata.smoothBrakePedal;
-				} 
-
-				// Find axis
-				found = name.find("_ax=");
-				if (found != string::npos)
-				{
-					float angleX = stof(&name[found + 4]);
-					angle = 0.0f + pedal * angleX;
-					// Rotate
-					RwFrameRotate(frame, (RwV3d*)0x008D2E00, angle, rwCOMBINEPRECONCAT);
-				}
-
-				found = name.find("_ay=");
-				if (found != string::npos)
-				{
-					float angleZ = stof(&name[found + 4]);
-					angle = 0.0f + pedal * angleZ;
-					// Rotate
-					RwFrameRotate(frame, (RwV3d*)0x008D2E0C, angle, rwCOMBINEPRECONCAT);
-				}
-
-				found = name.find("_az=");
-				if (found != string::npos)
-				{
-					float angleZ = stof(&name[found + 4]);
-					angle = 0.0f + pedal * angleZ;
-					// Rotate
-					RwFrameRotate(frame, (RwV3d*)0x008D2E18, angle, rwCOMBINEPRECONCAT);
-				}
-			}
-			RwFrameUpdateObjects(frame);
+			part.used[i] = true;
+			part.angle[i] = ParseFloat(found + 4);
 		}
 	}
+	return part;
 }
 
+void ProcessPedal(CVehicle *vehicle, vector<PedalPart> &parts, int mode)
+{
+	static const unsigned int axes[3] = { 0x008D2E00, 0x008D2E0C, 0x008D2E18 }; // x, y, z
+
+	const bool engineRunning = vehicle->m_nVehicleFlags.bEngineOn && vehicle->m_fHealth > 0 && !vehicle->m_nVehicleFlags.bEngineBroken && !vehicle->m_nVehicleFlags.bIsDrowning;
+
+	ExtendedData &xdata = xData.Get(vehicle);
+	const float pedal = (mode == 1) ? xdata.smoothGasPedal : xdata.smoothBrakePedal;
+
+	// Taken by reference: this used to copy the whole list every frame, for
+	// every vehicle on screen.
+	for (vector<PedalPart>::iterator it = parts.begin(); it != parts.end(); )
+	{
+		RwFrame *frame = it->frame;
+		if (!IsFrameOwnedBy(frame, vehicle))
+		{
+			it = parts.erase(it);
+			continue;
+		}
+
+		RestoreMatrixBackup(&frame->modelling, FRAME_EXTENSION(frame)->origMatrix);
+
+		if (engineRunning)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				if (it->used[i])
+				{
+					float angle = 0.0f + pedal * it->angle[i];
+					RwFrameRotate(frame, (RwV3d*)axes[i], angle, rwCOMBINEPRECONCAT);
+				}
+			}
+		}
+		RwFrameUpdateObjects(frame);
+		++it;
+	}
+}

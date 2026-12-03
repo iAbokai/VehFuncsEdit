@@ -10,6 +10,8 @@ extern list<CustomSeed> &getCustomSeedList()
 
 extern "C" int32_t __declspec(dllexport) Ext_GetCarSeed(CVehicle * vehicle) 
 {
+	if (!vehicle) return 0;
+
 	ExtendedData &xdata = xData.Get(vehicle);
 
 	if (useLog) lg << "Custom Seed: Get seed value: " << xdata.randomSeed << " for vehicle " << vehicle << "\n";
@@ -19,6 +21,8 @@ extern "C" int32_t __declspec(dllexport) Ext_GetCarSeed(CVehicle * vehicle)
 
 extern "C" void __declspec(dllexport) Ext_SetCarSeed(CVehicle * vehicle, int seed) 
 {
+	if (!vehicle) return;
+
 	// Built on the stack: the list stores a copy, so the heap allocation this
 	// used to do was leaked on every call.
 	CustomSeed newCustomSeed((int)vehicle, seed, CTimer::m_snTimeInMilliseconds + 1000);

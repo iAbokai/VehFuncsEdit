@@ -1,4 +1,5 @@
 #pragma once
-#include "plugin.h"
+#include "VehFuncsCommon.h"
 
-void ProcessRotatePart(CVehicle *vehicle, list<RwFrame*> &frames, bool isGear);
+RotatingPart ReadRotatingPart(RwFrame *frame);
+void ProcessRotatePart(CVehicle *vehicle, vector<RotatingPart> &parts, bool isGear);

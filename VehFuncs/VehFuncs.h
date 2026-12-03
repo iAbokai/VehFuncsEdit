@@ -20,12 +20,6 @@ void LogVehicleModelWithText(string str1, int vehicleModel, string str2);
 extern int lastRenderedVehicleModel;
 unsigned int FramePluginOffset;
 
-extern VehicleExtendedData<ExtendedData> &getExtData()
-{
-	static VehicleExtendedData<ExtendedData> xData;
-	return xData;
-}
-
 extern fstream &logfile()
 {
 	static fstream fs;

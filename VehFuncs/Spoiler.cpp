@@ -2,7 +2,7 @@
 #include "CVisibilityPlugins.h"
 #include "AtomicsVisibility.h"
 
-void ProcessSpoiler(CVehicle *vehicle, const list<RwFrame*> &frames, bool after)
+void ProcessSpoiler(CVehicle *vehicle, const vector<RwFrame*> &frames, bool after)
 {
 	// Process hide spoiler for tuning
 	if (!frames.empty())
@@ -23,7 +23,7 @@ void ProcessSpoiler(CVehicle *vehicle, const list<RwFrame*> &frames, bool after)
 
 		for (RwFrame *frame : frames)
 		{
-			if (frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle)
+			if (IsFrameOwnedBy(frame, vehicle))
 			{
 				if (!visible)
 				{

@@ -1,4 +1,4 @@
 #pragma once
 #include "VehFuncsCommon.h"
 
-void ProcessSpoiler(CVehicle *vehicle, const list<RwFrame*> &items, bool after);
+void ProcessSpoiler(CVehicle *vehicle, const vector<RwFrame*> &items, bool after);

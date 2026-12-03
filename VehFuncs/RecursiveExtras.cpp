@@ -26,12 +26,16 @@ int FindNextInterrogationMark(const string str, int from, int len)
 	return len;
 }
 
-bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
+bool ClassConditionsValid(string nodeName, int from, CVehicle *vehicle)
 {
 	int next = 0;
 	string str;
 	char zoneName[8];
 	int len = nodeName.length();
+
+	// The checks below look a few characters ahead (and skip ahead) without
+	// testing the length, so give them zeroes to land on
+	nodeName.append(8, '\0');
 
 	// For optimzation: faster and common functions before, slower ones at bottom
 	// Never return false during checks, just keep it
@@ -53,7 +57,7 @@ bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
 		if (nodeName[from] == 'p')
 		{
 			from++;
-			if (CPopCycle::m_nCurrentZoneType == stoi(&nodeName[from])) return true;
+			if (CPopCycle::m_nCurrentZoneType == ParseInt(&nodeName[from], -1)) return true;
 			from++;
 		}
 
@@ -64,7 +68,7 @@ bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
 			if (vehicle->m_pDriver) {
 				int pedpedstatId = *(uint32_t*)(vehicle->m_pDriver->m_pStats);
 				if (vehicle->m_pDriver->m_nModelIndex == MODEL_BFOST) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
-				if (pedpedstatId == stoi(&nodeName[from])) return true;
+				if (pedpedstatId == ParseInt(&nodeName[from], -1)) return true;
 			}
 			from++;
 		}
@@ -76,7 +80,7 @@ bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
 			if (!vehicle->m_pDriver) return true;
 			int pedpedstatId = *(uint32_t*)(vehicle->m_pDriver->m_pStats);
 			if (vehicle->m_pDriver->m_nModelIndex == 10) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
-			if (pedpedstatId != stoi(&nodeName[from])) return true;
+			if (pedpedstatId != ParseInt(&nodeName[from], -1)) return true;
 			from++;
 		}
 
@@ -130,12 +134,12 @@ bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
 			int minHour;
 			int maxHour;
 
-			minHour = stoi(&nodeName[from]);
+			minHour = ParseInt(&nodeName[from], -1);
 			if (minHour > 9)
 				from += 1;
 			else
 				from += 2;
-			maxHour = stoi(&nodeName[from]);
+			maxHour = ParseInt(&nodeName[from], -1);
 
 			//if (useLog) lg << minHour << " " << maxHour << "\n";
 
@@ -158,7 +162,7 @@ bool ClassConditionsValid(const string nodeName, int from, CVehicle *vehicle)
 			next = FindNextInterrogationMark(nodeName, from, len);
 			str = nodeName.substr(from, next);
 			memset(zoneName, 0, 8);
-			strncpy(zoneName, &str[0], next - from);
+			strncpy(zoneName, &str[0], (next - from < 8) ? next - from : 8); // zone names have up to 8 characters
 			//if (useLog) lg << "zone value " << zoneName << "\n";
 			from = next;
 			if (CTheZones::FindZone(&vehicle->GetPosition(), *(int*)zoneName, *(int*)(zoneName + 4), eZoneType::ZONE_TYPE_NAVI))
@@ -209,7 +213,7 @@ void ProcessClassesRecursive(RwFrame * frame, CVehicle * vehicle, bool bReSearch
 		{
 			if (name.length() > found)
 			{
-				selectVariations = stoi(&name[found + 1]);
+				selectVariations = ParseInt(&name[found + 1], 1);
 				int i = 0;
 				do {
 					if (name.length() > (found + 1 + i))
@@ -255,7 +259,7 @@ void ProcessClassesRecursive(RwFrame * frame, CVehicle * vehicle, bool bReSearch
 					found = tempNodeName.find("[");
 					if (found != string::npos)
 					{
-						int percent = stoi(&tempNodeName[found + 1]);
+						int percent = ParseInt(&tempNodeName[found + 1], 100);
 						if (percent != 100)
 						{
 							int randomPercent = Random(1, 100);
@@ -290,7 +294,7 @@ void ProcessClassesRecursive(RwFrame * frame, CVehicle * vehicle, bool bReSearch
 					found = tempNodeName.find("[");
 					if (found != string::npos)
 					{
-						int percent = stoi(&tempNodeName[found + 1]);
+						int percent = ParseInt(&tempNodeName[found + 1], 100);
 						classNodesPercent.push_back(percent);
 					}
 					else
@@ -311,14 +315,26 @@ void ProcessClassesRecursive(RwFrame * frame, CVehicle * vehicle, bool bReSearch
 		if (totalClass > 0) 
 		{
 			// Randomize (:+) or just fix max
+			// (never ask Random for a minimum above the maximum)
+			if (selectVariations > totalClass) selectVariations = totalClass;
 			if (randomizeVariations == true)
 				selectVariations = Random(selectVariations, totalClass);
-			else
-				if (selectVariations > totalClass) selectVariations = totalClass;
 
 			// Insert classes
 			int i = 0;
 			do {
+				// Stop if nothing left can ever be picked (e.g. "[0]" percent),
+				// otherwise this loops forever
+				if (i < selectVariations)
+				{
+					bool bAnySelectable = false;
+					for (int k = 0; k < totalClass; k++)
+					{
+						if (classNodes[k] != nullptr && classNodesPercent[k] > 0) { bAnySelectable = true; break; }
+					}
+					if (!bAnySelectable) break;
+				}
+
 				random = Random(0, totalClass - 1);
 
 				if (classNodes[random] == nullptr) 
@@ -411,7 +427,7 @@ void ProcessExtraRecursive(RwFrame * frame, CVehicle * vehicle)
 		{
 			if (name.length() > found) 
 			{
-				selectVariations = stoi(&name[found + 1]);
+				selectVariations = ParseInt(&name[found + 1], -1);
 				int i = 0;
 				do {
 					if (name.length() > (found + 1 + i)) 
@@ -488,10 +504,10 @@ void ProcessExtraRecursive(RwFrame * frame, CVehicle * vehicle)
 
 
 		// -- Randomize (:+) or just fix max
+		// (never ask Random for a minimum above the maximum)
+		if (selectVariations > frames) selectVariations = frames;
 		if (randomizeVariations == true)
 			selectVariations = Random(selectVariations, frames);
-		else
-			if (selectVariations > frames) selectVariations = frames;
 
 
 		// -- Terminator for faster 'DeleteAllExtraFramesFromArray'
@@ -545,7 +561,10 @@ void ProcessExtraRecursive(RwFrame * frame, CVehicle * vehicle)
 			}
 			else  // from normal frames array
 			{ 
+				// With a single frame, don't reuse an index left by the class match
+				// above: it hung the game or read past the list
 				if (frames > 1) random = Random(0, frames - 1);
+				else random = 0;
 				if (extraFrames[random] != nullptr)
 				{
 					if (FrameIsOtherClass(extraFrames[random]))

@@ -73,7 +73,15 @@ CVehicle *lastInitializedVehicle = nullptr;
 int lastInitializedVehicleModel = -1;
 extern RwTexDictionary *vehicletxdArray[4];
 extern int vehicletxdIndexArray[4];
-std::list<std::pair<unsigned int *, unsigned int>> resetMats;
+// Material values changed for the vehicle being rendered, to be put back
+std::vector<std::pair<unsigned int *, unsigned int>> resetMats;
+
+static void RestoreResetMats()
+{
+	for (auto &p : resetMats)
+		*p.first = p.second;
+	resetMats.clear();
+}
 
 // -- Tuning Mod
 typedef CVector* (__cdecl* TMGetDummyNumber)(int vehicleRef, int dummyId, CVector *posResult);
@@ -160,7 +168,7 @@ void asm_fmul(float f) {
 	__asm {fmul f}
 }
 void WriteTiresToNewHandling(tExtendedHandlingData* handling, bool newTires);
-void SetIndieNewHandling(CVehicle* vehicle, tHandlingData* originalHandling, bool newTires);
+bool SetIndieNewHandling(CVehicle* vehicle, tHandlingData* originalHandling, bool newTires);
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -200,9 +208,6 @@ public:
 		lg << "VF v2.5.5 \n";
 
 		if (ini.data.size() == 0) lg << "ERROR: Unable to read 'VehFuncs.ini'\n";
-
-		static bool reInit = false;
-		xData = getExtData();
 
 		// Fix for remap txd names. This also stores additional vehicle*.txd files. (NOT FOR COPCARLA YET)
 		memset(vehicletxdArray, 0, sizeof(vehicletxdArray));
@@ -299,8 +304,8 @@ public:
 				{
 					if (vehicle->m_nModelIndex > 0)
 					{
-						SetIndieNewHandling(vehicle, vehicle->m_pHandlingData, false);
-						xdata.flags.bHandling = true;
+						if (SetIndieNewHandling(vehicle, vehicle->m_pHandlingData, false))
+							xdata.flags.bHandling = true;
 					}
 				}
 			});
@@ -406,6 +411,23 @@ public:
 				regs.ecx = 0x47C34FFF; //mov ecx, 47C34FFFh
 			});
 		}
+
+
+		// Registered even with IndieVehicles.asi, as the exports below work either way
+		Events::vehicleDtorEvent.before += [](CVehicle* vehicle)
+		{
+			// Materials belong to the model, which can be unloaded once its vehicles are gone
+			RestoreResetMats();
+
+			// The vehicle's own col model (SetWheelSize / GetColl) was never freed
+			ExtraData& xdata = extraInfo.Get(vehicle);
+			if (xdata.colModel)
+			{
+				xdata.flags.bCollModel = false;
+				delete xdata.colModel;
+				xdata.colModel = nullptr;
+			}
+		};
 
 
 		// -- On game init
@@ -661,7 +683,7 @@ public:
 			if (!bFirstScriptFrame)
 			{
 				if (GetModuleHandleA("CLEO.asi")) {
-					unsigned int script;
+					unsigned int script = 0;
 					const unsigned int GET_SCRIPT_STRUCT_NAMED = 0x10AAA;
 					Command<GET_SCRIPT_STRUCT_NAMED>("NEWSVAN", &script);
 					if (script)
@@ -682,8 +704,9 @@ public:
 
 			if (bTerminateIndieVehHandScript)
 			{
-				unsigned int script;
-				Command<0x10AAA>("indiehn", &script); //GET_SCRIPT_STRUCT_NAMED
+				unsigned int script = 0;
+				// This is a CLEO opcode, the game can't run it on its own
+				if (GetModuleHandleA("CLEO.asi")) Command<0x10AAA>("indiehn", &script); //GET_SCRIPT_STRUCT_NAMED
 				if (script)
 				{
 					Command<0x10ABA>("indiehn"); //TERMINATE_ALL_CUSTOM_SCRIPTS_WITH_THIS_NAME
@@ -719,6 +742,10 @@ public:
 			xdata.nodesProcess = true;
 			xdata.nodesProcessForIndieHandling = true;
 			xdata.ReInitForReSearch();
+			// New clump: forget what was recorded from the previous one
+			memset(xdata.wheelFrame, 0, sizeof(xdata.wheelFrame));
+			xdata.brakeDiscMaterial = nullptr;
+			xdata.occupantsModels.clear();
 			//if (useLog) lg << "Core: Model set\n";
 		};
 
@@ -764,9 +791,10 @@ public:
 			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x10000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", vehicle->m_nModelIndex, " (start): Game will crash. Check MixMods' CrashInfo list.");
 
 			// Reset material stuff (after render) - doesn't work on .after, I don't know why...
-			for (auto &p : resetMats)
-				*p.first = p.second;
-			resetMats.clear();
+			RestoreResetMats();
+
+			// Nothing below can work without a model
+			if (!vehicle->m_pRwClump) return;
 
 			// Init
 			curVehicle = vehicle;
@@ -815,7 +843,12 @@ public:
 				bReSearch = ExtraInfoBitReSearch(vehicle, handling);
 			}
 			else {
-				lg << "WARNING: Car isn't indie handling, something is wrong. " << vehicle << endl;
+				// Once is enough: this runs on every rendered frame and endl flushes to disk
+				static bool bNotIndieLogged = false;
+				if (!bNotIndieLogged) {
+					lg << "WARNING: Car isn't indie handling, something is wrong. " << vehicle << endl;
+					bNotIndieLogged = true;
+				}
 			}
 
 			// Search nodes
@@ -1012,26 +1045,12 @@ public:
 					if (xdata.smoothBrakePedal < 0.0f) xdata.smoothBrakePedal = 0.0f;
 				}
 			}
-			if (!vehicle->m_nVehicleFlags.bEngineOn) {
-				for (int i = 0; i < 2; i++)
-				{
-					// this way will not just save memory but mainly keep adapted for Tuning Mod exhaust position updates
-					xdata.flags.bBackfireIsUpdated = false;
-					if (xdata.backfire[i]) { xdata.backfire[i]->Kill(); xdata.backfire[i] = nullptr; }
-					if (xdata.backfireHigh[i]) { xdata.backfireHigh[i]->Kill(); xdata.backfireHigh[i] = nullptr; }
-					if (xdata.backfireMatrix[i]) { delete xdata.backfireMatrix[i]; xdata.backfireMatrix[i] = nullptr; }
-					//Extras
-					for (int i = 0; i < xdata.extraExhaustsCount; i++)
-					{
-						if (xdata.backfireExtra != nullptr)
-						{
-							if (xdata.backfireExtra[i]) { xdata.backfireExtra[i]->Kill(); xdata.backfireExtra[i] = nullptr; }
-							if (xdata.backfireHighExtra[i]) { xdata.backfireHighExtra[i]->Kill(); xdata.backfireHighExtra[i] = nullptr; }
-							if (xdata.backfireMatrixExtra[i]) { delete xdata.backfireMatrixExtra[i];xdata.backfireMatrixExtra[i] = nullptr; }
-						}
-					}
-
-				}
+			// Drop the exhaust effects with the engine off. This way it not only saves
+			// memory but also keeps adapted to Tuning Mod exhaust position updates
+			if (!vehicle->m_nVehicleFlags.bEngineOn && xdata.flags.bBackfireIsUpdated)
+			{
+				xdata.ReleaseBackfire();
+				xdata.flags.bBackfireIsUpdated = false;
 			}
 			if (sz_Ext_GetVehicleDoingBackfire) {
 
@@ -1062,14 +1081,17 @@ public:
 							RwMatrix* vehicleMatrix = (RwMatrix*)vehicle->m_matrix;
 
 							if (vehicle->m_nModelIndex == eModelID::MODEL_NRG500 && (vehicleExtra0 == 0 || vehicleExtra0 == 1)) {
-								exhaustPosAdditional = GetVehicleDummyPosAdapted(vehicle, 11)->ToRwV3d();
-								useAdditionalExhaustPos = true;
+								if (CVector* additionalDummyPos = GetVehicleDummyPosAdapted(vehicle, 11))
+								{
+									exhaustPosAdditional = additionalDummyPos->ToRwV3d();
+									useAdditionalExhaustPos = true;
+								}
 							}
 
 							CVector* resultDummyPos = GetVehicleDummyPosAdapted(vehicle, 6);
-							exhaustPos.x = resultDummyPos->x;
-							exhaustPos.y = resultDummyPos->y;
-							exhaustPos.z = resultDummyPos->z;
+							exhaustPos.x = resultDummyPos ? resultDummyPos->x : 0.0f;
+							exhaustPos.y = resultDummyPos ? resultDummyPos->y : 0.0f;
+							exhaustPos.z = resultDummyPos ? resultDummyPos->z : 0.0f;
 
 							FxSystemBP_c* blueprint = g_fxMan.FindFxSystemBP("backfire");
 							if (blueprint == nullptr)
@@ -1086,7 +1108,7 @@ public:
 							if (blueprint)
 							{
 								bool hasMEexhaust = false;
-								if (pME_GetExhaustCount != nullptr)
+								if (pME_GetExhaustCount != nullptr && pME_GetExhaustData != nullptr)
 								{
 									int extraExhaustsCount = pME_GetExhaustCount(vehicle);
 									xdata.extraExhaustsCount = extraExhaustsCount;
@@ -1165,12 +1187,10 @@ public:
 						//extras
 						for (int i = 0; i < xdata.extraExhaustsCount; i++)
 						{
-							lg << "exhaust extra backfire 1a " << i << " " << xdata.backfireExtra[i] << std::endl;
 							if (xdata.backfireExtra[i])
 							{
 								xdata.backfireExtra[i]->SetRateMult(CGeneral::GetRandomNumberInRange(0.15f, 0.25f));
 								xdata.backfireExtra[i]->Play();
-								lg << "exhaust extra backfire 1 " << i << " " << xdata.backfireExtra[i]->m_nPlayStatus << std::endl;
 							}
 						}
 					}
@@ -1188,12 +1208,10 @@ public:
 						//extras
 						for (int i = 0; i < xdata.extraExhaustsCount; i++)
 						{
-							lg << "exhaust extra backfire 2a " << i << " " << xdata.backfireHighExtra[i] << std::endl;
 							if (xdata.backfireHighExtra[i])
 							{
 								xdata.backfireHighExtra[i]->SetRateMult(CGeneral::GetRandomNumberInRange(0.7f, 0.9f));
 								xdata.backfireHighExtra[i]->Play();
-								lg << "exhaust extra backfire 2 " << i << " " << xdata.backfireHighExtra[i]->m_nPlayStatus << std::endl;
 							}
 						}
 					}
@@ -1214,7 +1232,7 @@ public:
 			if (xdata.brakeDiscMaterial)
 			{
 				if (xdata.smoothBrakePedal > 0.0f) {
-					xdata.brakeHeat += xdata.smoothBrakePedal * (GetVehicleSpeedRealistic(vehicle) / 8000.0f) * CTimer::ms_fTimeStep * 1.666667f;
+					xdata.brakeHeat += xdata.smoothBrakePedal * (xdata.realisticSpeed / 8000.0f) * CTimer::ms_fTimeStep * 1.666667f;
 				}
 				if (xdata.brakeHeat > 0.0f)
 				{
@@ -1476,7 +1494,7 @@ public:
 					found = name.find("_mu=");
 					if (found != string::npos) 
 					{
-						float mult = stof(&name[found + 4]);
+						float mult = ParseFloat(&name[found + 4], 1.0f);
 						speedMult *= mult;
 					}
 
@@ -1542,7 +1560,7 @@ public:
 							lg << "Gear: Found 'f_gear' \n";
 						}
 					}
-					xdata.gearFrame.push_back(frame);
+					xdata.gearFrame.push_back(ReadRotatingPart(frame));
 					FRAME_EXTENSION(frame)->owner = vehicle;
 				}
 
@@ -1551,7 +1569,7 @@ public:
 				if (found != string::npos) 
 				{
 					if (useLog) lg << "Gear: Found 'f_fan' \n";
-					xdata.fanFrame.push_back(frame);
+					xdata.fanFrame.push_back(ReadRotatingPart(frame));
 					FRAME_EXTENSION(frame)->owner = vehicle;
 				}
 
@@ -1561,7 +1579,7 @@ public:
 				{
 					if (useLog) lg << "Shake: Found 'f_shake' \n";
 					if (CreateMatrixBackup(frame)) {
-						xdata.shakeFrame.push_back(frame);
+						xdata.shakeFrame.push_back(ReadShakePart(frame));
 						FRAME_EXTENSION(frame)->owner = vehicle;
 					}
 				}
@@ -1572,7 +1590,7 @@ public:
 				{
 					if (useLog) lg << "Pedal: Found 'f_gas' \n";
 					if (CreateMatrixBackup(frame)) {
-						xdata.gaspedalFrame.push_back(frame);
+						xdata.gaspedalFrame.push_back(ReadPedalPart(frame));
 						FRAME_EXTENSION(frame)->owner = vehicle;
 					}
 				}
@@ -1583,7 +1601,7 @@ public:
 				{
 					if (useLog) lg << "Pedal: Found 'f_brake' \n";
 					if (CreateMatrixBackup(frame)) {
-						xdata.brakepedalFrame.push_back(frame);
+						xdata.brakepedalFrame.push_back(ReadPedalPart(frame));
 						FRAME_EXTENSION(frame)->owner = vehicle;
 					}
 				}
@@ -1592,7 +1610,15 @@ public:
 				if (found != string::npos)
 				{
 					if (useLog) lg << "Wipers: Found 'f_wiper' \n";
-					if (CreateMatrixBackup(frame))
+
+					// The 'dvornik_dummy' retrocompatibility already registered its wipers
+					bool bAlreadyAdded = false;
+					for (F_an *added : xdata.anims)
+					{
+						if (added->frame == frame && added->mode == 1001) { bAlreadyAdded = true; break; }
+					}
+
+					if (!bAlreadyAdded && CreateMatrixBackup(frame))
 					{
 						F_an *an = new F_an(frame);
 						an->mode = 1001;
@@ -1607,9 +1633,9 @@ public:
 				found = name.find("f_an"); //f_an1a=
 				if (found != string::npos)
 				{
-					if (name[6] == '=')
+					if (name.length() > 6 && name[6] == '=')
 					{
-						int mode = stoi(&name[4]);
+						int mode = ParseInt(&name[4], -1);
 						int submode = (name[5] - 'a');
 
 						switch (mode)
@@ -1725,7 +1751,7 @@ public:
 							//if (!frame->child)
 							//{
 							RwFrame *wheelFrame = CClumpModelInfo::GetFrameFromId(vehicle->m_pRwClump, 5);
-							RwFrameAddChild(frame->child, wheelFrame->child);
+							if (frame->child && wheelFrame && wheelFrame->child) RwFrameAddChild(frame->child, wheelFrame->child);
 							//}
 						}
 					}
@@ -1846,7 +1872,7 @@ public:
 					{
 						if (useLog) lg << "Steer: Found 'f_steer' \n";
 						if (CreateMatrixBackup(frame)) {
-							xdata.steer.push_back(frame);
+							xdata.steer.push_back(ReadSteerPart(frame));
 							FRAME_EXTENSION(frame)->owner = vehicle;
 						}
 					}
@@ -1868,7 +1894,7 @@ public:
 									if (isdigit(name[9])) {
 										if (useLog) lg << "Retrocompatibility: Found 'movsteer_*' \n";
 										if (CreateMatrixBackup(frame)) {
-											xdata.steer.push_back(frame);
+											xdata.steer.push_back(ReadSteerPart(frame));
 											FRAME_EXTENSION(frame)->owner = vehicle;
 										}
 									}
@@ -1876,7 +1902,7 @@ public:
 								else {
 									if (useLog) lg << "Retrocompatibility: Found 'movsteer' \n";
 									if (CreateMatrixBackup(frame)) {
-										xdata.steer.push_back(frame);
+										xdata.steer.push_back(ReadSteerPart(frame));
 										FRAME_EXTENSION(frame)->owner = vehicle;
 									}
 								}
@@ -1893,7 +1919,7 @@ public:
 							if (frame->child) {
 								if (useLog) lg << "Retrocompatibility: Found 'steering' \n";
 								if (CreateMatrixBackup(frame->child)) {
-									xdata.steer.push_back(frame->child);
+									xdata.steer.push_back(ReadSteerPart(frame->child));
 									FRAME_EXTENSION(frame->child)->owner = vehicle;
 								}
 							}
@@ -1974,27 +2000,28 @@ public:
 
 // IndieVehicles
 
-void SetIndieNewHandling(CVehicle* vehicle, tHandlingData* originalHandling, bool newTires)
+bool SetIndieNewHandling(CVehicle* vehicle, tHandlingData* originalHandling, bool newTires)
 {
+	if (!originalHandling)
+	{
+		lg << "ERROR: Original handling isn't valid - " << (int)originalHandling << " - model ID " << vehicle->m_nModelIndex << "\n";
+		lg.flush();
+		MessageBoxA(0, "ERROR: Original handling isn't valid. It's recommended not to continue playing, report the problem sending the IndieVehicles.log.", "IndieVehicles", 0);
+		return false;
+	}
 	tExtendedHandlingData* newHandling = new tExtendedHandlingData;
 	if (!newHandling)
 	{
 		lg << "ERROR: Unable to allocate new handling - " << (int)newHandling << "\n";
 		lg.flush();
 		MessageBoxA(0, "ERROR: Unable to allocate new handling. It's recommended not to continue playing, report the problem sending the IndieVehicles.log.", "IndieVehicles", 0);
-		return;
-	}
-	if (!originalHandling)
-	{
-		lg << "ERROR: Original handling isn't valid - " << (int)originalHandling << " - model ID " << vehicle->m_nModelIndex << "\n";
-		lg.flush();
-		MessageBoxA(0, "ERROR: Original handling isn't valid. It's recommended not to continue playing, report the problem sending the IndieVehicles.log.", "IndieVehicles", 0);
-		return;
+		return false;
 	}
 	memset(newHandling, 0, sizeof(tExtendedHandlingData));
 	memmove(newHandling, originalHandling, sizeof(tHandlingData));
 	WriteTiresToNewHandling(newHandling, newTires);
 	vehicle->m_pHandlingData = (tHandlingData*)newHandling;
+	return true;
 }
 
 
@@ -2020,6 +2047,15 @@ void WriteTiresToNewHandling(tExtendedHandlingData* handling, bool newTires)
 
 CColModel* SetNewCol(CVehicle* vehicle)
 {
+	CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+	CColModel* originalColModel = modelInfo ? modelInfo->m_pColModel : nullptr;
+	if (!originalColModel || !originalColModel->m_pColData)
+	{
+		lg << "ERROR: No col model to copy for model ID " << vehicle->m_nModelIndex << "\n";
+		lg.flush();
+		return nullptr;
+	}
+
 	CColModel* newCol = new CColModel;
 	if (newCol == nullptr)
 	{
@@ -2038,7 +2074,6 @@ CColModel* SetNewCol(CVehicle* vehicle)
 		return nullptr;
 	}
 
-	CColModel* originalColModel = CModelInfo::GetModelInfo(vehicle->m_nModelIndex)->m_pColModel;
 	*newCol = *originalColModel;
 	return newCol;
 }
@@ -2055,7 +2090,7 @@ CVector *GetVehicleDummyPosAdapted(CVehicle* vehicle, int dummyId) {
 			}
 		}
 		CVehicleModelInfo* vehModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
-		if (vehModelInfo) {
+		if (vehModelInfo && vehModelInfo->m_pVehicleStruct && dummyId < 15) {
 			return &vehModelInfo->m_pVehicleStruct->m_avDummyPos[dummyId];
 		}
 	}
@@ -2268,6 +2303,7 @@ RpAtomic *__cdecl CustomMoveObjectsCB(RpAtomic *atomic, RwFrame *frame)
 extern "C" int32_t __declspec(dllexport) GetWheelSize(CVehicle * vehicle, int front)
 {
 	float size;
+	if (!vehicle) return 0;
 	ExtraData& xdata = extraInfo.Get(vehicle);
 	if (front) size = xdata.wheelFrontSize;
 	else size = xdata.wheelRearSize;
@@ -2276,10 +2312,11 @@ extern "C" int32_t __declspec(dllexport) GetWheelSize(CVehicle * vehicle, int fr
  
 extern "C" void __declspec(dllexport) SetWheelSize(CVehicle * vehicle, int front, float size)
 {
+	if (!vehicle) return;
 	ExtraData& xdata = extraInfo.Get(vehicle);
 	if (!xdata.flags.bCollModel)
 	{
-		xdata.colModel = SetNewCol(vehicle);
+		if (!xdata.colModel) xdata.colModel = SetNewCol(vehicle);
 		if (xdata.colModel) xdata.flags.bCollModel = true;
 	}
 	if (front) xdata.wheelFrontSize = size;
@@ -2289,11 +2326,10 @@ extern "C" void __declspec(dllexport) SetWheelSize(CVehicle * vehicle, int front
 
 extern "C" int32_t __declspec(dllexport) GetColl(CVehicle * vehicle)
 {
+	if (!vehicle) return 0;
 	ExtraData& xdata = extraInfo.Get(vehicle);
-	if (!xdata.flags.bCollModel)
-	{
-		xdata.colModel = SetNewCol(vehicle);
-	}
+	// One copy per vehicle: this used to allocate (and leak) a new one on every call
+	if (!xdata.colModel) xdata.colModel = SetNewCol(vehicle);
 	return (int32_t)xdata.colModel;
 }
 
@@ -2304,13 +2340,15 @@ extern "C" int __declspec(dllexport) ignore3() // it appears on crash logs, like
 
 extern "C" void __declspec(dllexport) SetNewHandling(CVehicle * vehicle, tHandlingData * newOriginalHandling)
 {
+	if (!vehicle) return;
 	ExtraData& xdata = extraInfo.Get(vehicle);
-	if (xdata.flags.bHandling)
+	// Free the old one only after copying: the source may be the vehicle's current handling
+	tHandlingData* oldHandling = xdata.flags.bHandling ? vehicle->m_pHandlingData : nullptr;
+	if (SetIndieNewHandling(vehicle, newOriginalHandling, true))
 	{
-		delete (tExtendedHandlingData*)vehicle->m_pHandlingData;
+		delete (tExtendedHandlingData*)oldHandling;
+		xdata.flags.bHandling = true;
 	}
-	SetIndieNewHandling(vehicle, newOriginalHandling, true);
-	xdata.flags.bHandling = true;
 	return;
 }
 

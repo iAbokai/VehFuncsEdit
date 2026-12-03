@@ -7,31 +7,87 @@
 
 const float DEFAULT_SPEED = 0.005f;
 
-void ProcessAnims(CVehicle *vehicle, list<F_an*> &items)
+// Reads the "=ax45z10s2" values of a node name. Done once per part: the name
+// doesn't change, so there is no reason to parse it on every frame.
+static void ReadAnimValues(F_an *an)
+{
+	const bool isWiper = (an->mode == 1001);
+	const size_t startNameIndex = isWiper ? 7 : 6;
+
+	//f_an1a=ax45z10s2
+	const char *name = GetFrameNodeName(an->frame);
+	const size_t length = strlen(name);
+
+	an->parsed = true;
+	an->speedValue = 0.0f;
+	an->ax = 0.0f;
+	an->ay = isWiper ? 60.0f : 0.0f;
+	an->az = 0.0f;
+	an->x = 0.0f;
+	an->y = 0.0f;
+	an->z = 0.0f;
+
+	if (length <= startNameIndex || name[startNameIndex] != '=') return;
+
+	an->ay = 0.0f;
+
+	for (size_t j = 6; j < length; j++)
+	{
+		switch (name[j])
+		{
+
+		case 'a':
+			switch (name[(j + 1)])
+			{
+			case 'x':
+				an->ax = ParseFloat(&name[(j + 2)]);
+				break;
+			case 'y':
+				an->ay = ParseFloat(&name[(j + 2)]);
+				break;
+			case 'z':
+				an->az = ParseFloat(&name[(j + 2)]);
+				break;
+			}
+			break;
+
+		case 's':
+			an->speedValue = ParseFloat(&name[(j + 1)]);
+			break;
+
+		case 'x':
+			if (name[(j - 1)] == 'a') break;
+			an->x = ParseFloat(&name[(j + 1)]) * 0.01f;
+			break;
+
+		case 'y':
+			if (name[(j - 1)] == 'a') break;
+			an->y = ParseFloat(&name[(j + 1)]) * 0.01f;
+			break;
+
+		case 'z':
+			if (name[(j - 1)] == 'a') break;
+			an->z = ParseFloat(&name[(j + 1)]) * 0.01f;
+			break;
+		}
+
+		if (name[j] == '_') break;
+	}
+}
+
+void ProcessAnims(CVehicle *vehicle, vector<F_an*> &items)
 {
 	// Taken by reference: this used to copy the whole list every frame, for
 	// every vehicle on screen.
-	for (list<F_an*>::iterator it = items.begin(); it != items.end(); )
+	for (vector<F_an*>::iterator it = items.begin(); it != items.end(); )
 	{
 		F_an *an = *it;
-
-		// we will not make previous-values-compatibility here
-		// TODO: set this during the part store
-		float speed = 0.0;
-		float ax = 0;
-		float ay = 0;
-		float az = 0;
-		float x = 0;
-		float y = 0;
-		float z = 0;
-
-		int startNameIndex = 6;
 
 		RwFrame *frame = an->frame;
 
 		// Decided and advanced up front: the body below uses `continue`, and the
 		// dead-node path erases the entry the loop is standing on.
-		const bool keep = frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle;
+		const bool keep = IsFrameOwnedBy(frame, vehicle);
 		if (keep) ++it; else it = items.erase(it);
 
 		if (keep)
@@ -192,9 +248,7 @@ void ProcessAnims(CVehicle *vehicle, list<F_an*> &items)
 				break;
 			// INTERNAL
 			case 1001: //rain (f_wiper)
-				startNameIndex = 7;
 				timeLimit = 2000;
-				ay = 60.0f;
 				if (an->progress == 1.0f)
 				{
 					if (an->opening)
@@ -243,64 +297,10 @@ void ProcessAnims(CVehicle *vehicle, list<F_an*> &items)
 
 			RestoreMatrixBackup(&frame->modelling, FRAME_EXTENSION(frame)->origMatrix);
 
-			//f_an1a=ax45z10s2
-			const string name = GetFrameNodeName(frame);
-
-
 			// Get values (we always need it)
-			if (name[startNameIndex] == '=')
-			{
-				speed = 0;
-				ax = 0;
-				ay = 0;
-				az = 0;
-				x = 0;
-				y = 0;
-				z = 0;
+			if (!an->parsed) ReadAnimValues(an);
 
-				for (unsigned int j = 6; j < name.length(); j++)
-				{
-					switch (name[j])
-					{
-
-					case 'a':
-						switch (name[(j + 1)])
-						{
-						case 'x':
-							ax = stof(&name[(j + 2)]);
-							break;
-						case 'y':
-							ay = stof(&name[(j + 2)]);
-							break;
-						case 'z':
-							az = stof(&name[(j + 2)]);
-							break;
-						}
-						break;
-
-					case 's':
-						speed = stof(&name[(j + 1)]) * (CTimer::ms_fTimeStep * 1.66666f) * DEFAULT_SPEED;
-						break;
-
-					case 'x':
-						if (name[(j - 1)] == 'a') break;
-						x = stof(&name[(j + 1)]) * 0.01f;
-						break;
-
-					case 'y':
-						if (name[(j - 1)] == 'a') break;
-						y = stof(&name[(j + 1)]) * 0.01f;
-						break;
-
-					case 'z':
-						if (name[(j - 1)] == 'a') break;
-						z = stof(&name[(j + 1)]) * 0.01f;
-						break;
-					}
-
-					if (name[j] == '_') break;
-				}
-			}
+			float speed = an->speedValue * (CTimer::ms_fTimeStep * 1.66666f) * DEFAULT_SPEED;
 
 			// Default speed value
 			if (speed == 0.0f)
@@ -330,14 +330,14 @@ void ProcessAnims(CVehicle *vehicle, list<F_an*> &items)
 			float progress = an->progress;
 			if (progress != 0.0f)
 			{
-				if (x != 0 || y != 0 || z != 0)
+				if (an->x != 0 || an->y != 0 || an->z != 0)
 				{
-					RwV3d vec = { (x * progress), (y * progress), (z * progress) };
+					RwV3d vec = { (an->x * progress), (an->y * progress), (an->z * progress) };
 					RwFrameTranslate(frame, &vec, rwCOMBINEPRECONCAT);
 				}
-				if (ax != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E00, (0.0f + progress * ax), rwCOMBINEPRECONCAT);
-				if (ay != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E0C, (0.0f + progress * ay), rwCOMBINEPRECONCAT);
-				if (az != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E18, (0.0f + progress * az), rwCOMBINEPRECONCAT);
+				if (an->ax != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E00, (0.0f + progress * an->ax), rwCOMBINEPRECONCAT);
+				if (an->ay != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E0C, (0.0f + progress * an->ay), rwCOMBINEPRECONCAT);
+				if (an->az != 0) RwFrameRotate(frame, (RwV3d *)0x008D2E18, (0.0f + progress * an->az), rwCOMBINEPRECONCAT);
 			}
 			RwFrameUpdateObjects(frame);
 		}

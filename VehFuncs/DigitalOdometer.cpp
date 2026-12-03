@@ -27,7 +27,7 @@ void SetupDigitalOdometer(CVehicle * vehicle, RwFrame * frame)
 		{
 			const char * name = GetFrameNodeName(frame);
 
-			if (isdigit(name[5])) {
+			if (strlen(name) > 5 && isdigit((unsigned char)name[5])) {
 				int digitIndex = name[5] - '0' - 1;
 				// A '0' digit gave -1 here and wrote before the array.
 				if (digitIndex >= 0 && digitIndex < 9) {
@@ -72,7 +72,7 @@ void SetupDigitalOdometer(CVehicle * vehicle, RwFrame * frame)
 			// odometerDigits only has 9 entries; j started at 10.
 			for (int j = 8; j >= 0; j--)
 			{
-				if (xdata.odometerDigits[j]) {
+				if (tempAtomic && xdata.odometerDigits[j]) {
 					newAtomic = RpAtomicClone(tempAtomic);
 					RpAtomicSetFrame(newAtomic, xdata.odometerDigits[j]);
 					RpClumpAddAtomic(vehicle->m_pRwClump, newAtomic);
@@ -98,17 +98,17 @@ void ProcessDigitalOdometer(CVehicle * vehicle, RwFrame * frame)
 		{
 			int finalKms = (int)(xdata.kms * xdata.odometerMult);
 
-			int numLimit = 0;
+			int numLimit = 1;
 			for (int i = 0; i < 9; ++i)
 			{
 				if (xdata.odometerDigits[i]) {
-					numLimit++;
+					numLimit *= 10;
 				}
 			}
-			numLimit = (int)pow(10, numLimit);
 			if (finalKms >= numLimit) finalKms = numLimit - 1;
 
-			for (int i = 0; i < 9; ++i)
+			int power = 1; // 10 to the power of i
+			for (int i = 0; i < 9; ++i, power *= 10)
 			{
 				if (xdata.odometerDigits[i]) {
 					bool canHideZeroes = false;
@@ -116,7 +116,6 @@ void ProcessDigitalOdometer(CVehicle * vehicle, RwFrame * frame)
 					if (i == 0) digitNum = finalKms % 10;
 					else
 					{
-						int power = (int)pow(10, i);
 						digitNum = (finalKms / power) % 10;
 						if (power > finalKms) canHideZeroes = true;
 					}

@@ -183,7 +183,14 @@ public:
     int ReadInteger(std::string_view szSection, std::string_view szKey, int iDefaultValue)
     {
         auto str = data.get(szSection.data(), szKey.data(), std::to_string(iDefaultValue));
-        return std::stoi(str, nullptr, starts_with(str.c_str(), "0x", false) ? 16 : 10);
+        try
+        {
+            return std::stoi(str, nullptr, starts_with(str.c_str(), "0x", false) ? 16 : 10);
+        }
+        catch (...) // not a number: don't take the game down over an ini typo
+        {
+            return iDefaultValue;
+        }
     }
 
     float ReadFloat(std::string_view szSection, std::string_view szKey, float fltDefaultValue)

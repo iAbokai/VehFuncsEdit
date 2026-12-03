@@ -90,7 +90,8 @@ void SetupDigitalSpeedo(CVehicle * vehicle, RwFrame * frame)
 			{
 				if (frameDigits == nullptr) break;
 				tempAtomic = (RpAtomic *)GetFirstObject(frameDigits);
-				for (int j = 2; j >= 0; j--)
+				// A digit node without a mesh has nothing to clone
+				for (int j = 2; j >= 0 && tempAtomic; j--)
 				{
 					newAtomic = RpAtomicClone(tempAtomic);
 					RpAtomicSetFrame(newAtomic, xdata.speedoDigits[j]);
@@ -114,7 +115,8 @@ void ProcessDigitalSpeedo(CVehicle * vehicle, RwFrame * frame)
 	ExtendedData &xdata = xData.Get(vehicle);
 	if (frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle)
 	{
-		if (!FRAME_EXTENSION(frame)->flags.bNeverRender)
+		// A badly adapted model may not have all three digit nodes
+		if (!FRAME_EXTENSION(frame)->flags.bNeverRender && xdata.speedoDigits[0] && xdata.speedoDigits[1] && xdata.speedoDigits[2])
 		{
 			RwFrame * frameDigit1 = xdata.speedoDigits[0];
 			RwFrame * frameDigit2 = xdata.speedoDigits[1];
@@ -126,40 +128,21 @@ void ProcessDigitalSpeedo(CVehicle * vehicle, RwFrame * frame)
 
 			fspeed *= xdata.speedoMult;
 
-			while (fspeed < 0.0) fspeed *= -1.0;
+			fspeed = fabsf(fspeed);
 
 			//if (useLog) lg << "DigitalSpeedo: speed: " << fspeed << "\n";
 
-			int speedDigit1 = 0, speedDigit2 = 0, speedDigit3 = 0, ispeed = 0;
+			int ispeed = 0;
 
-			if (fspeed > 1.0 || fspeed < -1.0)
+			if (fspeed > 1.0)
 			{
 				ispeed = (int)fspeed;
-				if (ispeed > 999) ispeed = 999;
-
-				string speedDigits = to_string(ispeed);
-
-				int len = speedDigits.length();
-
-				if (len == 1)
-				{
-					speedDigit1 = 0;
-					speedDigit2 = 0;
-					speedDigit3 = speedDigits[0] - '0'; // 00X
-				}
-				if (len == 2)
-				{
-					speedDigit1 = 0;
-					speedDigit2 = speedDigits[0] - '0'; // 0X0
-					speedDigit3 = speedDigits[1] - '0'; // 00X
-				}
-				if (len >= 3)
-				{
-					speedDigit1 = speedDigits[0] - '0'; // X00
-					speedDigit2 = speedDigits[1] - '0'; // 0X0
-					speedDigit3 = speedDigits[2] - '0'; // 00X
-				}
+				if (ispeed > 999 || ispeed < 0) ispeed = 999;
 			}
+
+			const int speedDigit1 = ispeed / 100;       // X00
+			const int speedDigit2 = (ispeed / 10) % 10; // 0X0
+			const int speedDigit3 = ispeed % 10;        // 00X
 			//if (useLog) lg << "DigitalSpeedo: " << speedDigit1 << speedDigit2 << speedDigit3 << "\n";
 
 			if (ispeed < 100)

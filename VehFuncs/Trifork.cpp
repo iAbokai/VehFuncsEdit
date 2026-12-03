@@ -8,7 +8,7 @@ void ProcessTrifork(CVehicle *vehicle, RwFrame* frame)
 	if (frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle)
 	{
 		RwFrame *wheelFrame = CClumpModelInfo::GetFrameFromId(vehicle->m_pRwClump, 5);
-		RwFrame *wheelFinalFrame = frame->child->child;
+		RwFrame *wheelFinalFrame = frame->child ? frame->child->child : nullptr;
 		if (wheelFrame && wheelFinalFrame)
 		{
 			/*

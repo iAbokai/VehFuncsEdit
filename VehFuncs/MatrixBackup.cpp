@@ -26,15 +26,23 @@ void RestoreMatrixBackup(RwMatrix* dest, MatrixBackup* backup)
 	}
 	else
 	{
-		if (useLog) lg << "Error: Unable to restore matrix backup A\n";
-		if (useLog) lg.flush();
+		// Once is enough: this is reached on every frame for the affected part
+		static bool bLogged = false;
+		if (useLog && !bLogged)
+		{
+			lg << "Error: Unable to restore matrix backup A\n";
+			lg.flush();
+			bLogged = true;
+		}
 	}
 	return;
 }
 
 bool CreateMatrixBackup(RwFrame* frame) 
 {
-	MatrixBackup *backup = new MatrixBackup();
+	// A frame can be registered again (re-search, or by two features): reuse its backup
+	MatrixBackup *backup = FRAME_EXTENSION(frame)->origMatrix;
+	if (!backup) backup = new MatrixBackup();
 	if (backup)
 	{
 		RwMatrix* origin = &frame->modelling;

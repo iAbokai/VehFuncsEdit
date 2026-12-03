@@ -47,7 +47,9 @@ int GetDefaultLodForInteriorMinor(CVehicle *vehicle) {
 
 bool ChangePedModel(CPed *ped, int model, CVehicle *vehicle, int passengerId)
 {
-	if (LoadModel(model))
+	// The ID comes from model node names: it must really be a ped (7 = ped model info)
+	CBaseModelInfo *baseModelInfo = (model > 0) ? CModelInfo::GetModelInfo(model) : nullptr;
+	if (baseModelInfo && baseModelInfo->GetModelType() == 7 && LoadModel(model))
 	{
 		CPedModelInfo *modelInfo = (CPedModelInfo *)CModelInfo::GetModelInfo(model);
 		int animGroupBackup = ped->m_nAnimGroup;
@@ -82,6 +84,7 @@ bool ChangePedModel(CPed *ped, int model, CVehicle *vehicle, int passengerId)
 
 extern "C" int32_t __declspec(dllexport) Ext_GetVehicleSpeedRealistic(CVehicle * vehicle)
 {
+	if (!vehicle) return 0;
 	ExtendedData &xdata = xData.Get(vehicle);
 	float fSpeed = xdata.realisticSpeed;
 	return *reinterpret_cast<int32_t*>(addressof(fSpeed));
@@ -89,6 +92,7 @@ extern "C" int32_t __declspec(dllexport) Ext_GetVehicleSpeedRealistic(CVehicle *
 
 extern "C" void __declspec(dllexport) Ext_SetVehicleKMs(CVehicle * vehicle, int kms)
 {
+	if (!vehicle) return;
 	ExtendedData &xdata = xData.Get(vehicle);
 	xdata.kms = kms;
 	return;
@@ -96,24 +100,28 @@ extern "C" void __declspec(dllexport) Ext_SetVehicleKMs(CVehicle * vehicle, int 
 
 extern "C" int32_t __declspec(dllexport) Ext_GetVehicleKMs(CVehicle * vehicle)
 {
+	if (!vehicle) return 0;
 	ExtendedData &xdata = xData.Get(vehicle);
 	return *reinterpret_cast<int32_t*>(addressof(xdata.kms));
 }
 
 extern "C" int32_t __declspec(dllexport) Ext_GetMDPMnpcCustomChance(CVehicle * vehicle)
 {
+	if (!vehicle) return -1;
 	ExtendedData &xdata = xData.Get(vehicle);
 	return xdata.mdpmCustomChances;
 }
 
 extern "C" int32_t __declspec(dllexport) Ext_GetMDPMnpcCustomMinVol(CVehicle * vehicle)
 {
+	if (!vehicle) return 0;
 	ExtendedData &xdata = xData.Get(vehicle);
 	return *reinterpret_cast<int32_t*>(addressof(xdata.mdpmCustomMinVol));
 }
 
 extern "C" int32_t __declspec(dllexport) Ext_GetMDPMnpcCustomMaxVol(CVehicle * vehicle) 
 {
+	if (!vehicle) return 0;
 	ExtendedData &xdata = xData.Get(vehicle);
 
 	return *reinterpret_cast<int32_t*>(addressof(xdata.mdpmCustomMaxVol));
@@ -136,6 +144,7 @@ extern "C" int32_t __declspec(dllexport) ignore(int32_t i)
 
 extern "C" void __declspec(dllexport) Ext_ToggleFrameHide(RwFrame * frame, bool neverRender)
 {
+	if (!frame) return;
 	FRAME_EXTENSION(frame)->flags.bNeverRender = neverRender;
 	return;
 }
@@ -215,6 +224,27 @@ void CloneNode(RwFrame *frame, RpClump * clump, RwFrame *parent, bool isRoot, bo
 	return;
 }
 
+// Removes and destroys every atomic attached to a frame. Must be done before the
+// frame is destroyed, or the atomics are left pointing at freed memory.
+void DestroyFrameAtomics(RwFrame * frame)
+{
+	RwLLLink * current = rwLinkListGetFirstLLLink(&frame->objectList);
+	RwLLLink * end = rwLinkListGetTerminator(&frame->objectList);
+
+	while (current != end)
+	{
+		RwObjectHasFrame * object = rwLLLinkGetData(current, RwObjectHasFrame, lFrame);
+		current = rwLLLinkGetNext(current); // read before the object is unlinked
+
+		if (object->object.type == rpATOMIC)
+		{
+			RpAtomic * atomic = (RpAtomic *)object;
+			if (atomic->clump) RpClumpRemoveAtomic(atomic->clump, atomic);
+			RpAtomicDestroy(atomic);
+		}
+	}
+}
+
 // CAREFUL: the two recursive calls below read frame->child / frame->next AFTER
 // RwFrameDestroy() has already destroyed the frame, and that is deliberate.
 // RwFrameDestroy unlinks the frame from its parent, which clears 'next', so the
@@ -229,14 +259,7 @@ void DestroyNodeHierarchyRecursive(RwFrame * frame)
 {
 	if (frame == nullptr) return;
 
-	RpAtomic * atomic = (RpAtomic *)GetFirstObject(frame);
-	if (atomic != nullptr) 
-	{
-		RpClump * clump = atomic->clump;
-		RpClumpRemoveAtomic(clump, atomic);
-		RpAtomicDestroy(atomic);
-	}
-	
+	DestroyFrameAtomics(frame);
 	RwFrameDestroy(frame);
 
 	/////////////////////////////////////////

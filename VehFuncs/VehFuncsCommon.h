@@ -2,6 +2,8 @@
 #include "plugin.h"
 #include "MatrixBackup.h"
 #include <time.h>
+#include <stdlib.h>
+#include <vector>
 
 // Mod funcs
 #include "Footpegs.h"
@@ -19,6 +21,23 @@ extern unsigned int FramePluginOffset;
 #define FRAME_EXTENSION(frame) ((FramePlugin *)((unsigned int)frame + FramePluginOffset))
 
 CVector* GetVehicleDummyPosAdapted(CVehicle* vehicle, int dummyId);
+
+// Number parsing for node names and ini values. std::stoi/std::stof throw when
+// there is no number to read and nothing catches it, so a typo in a model's node
+// name closed the game. These return the fallback instead.
+inline int ParseInt(const char* str, int fallback = 0, int base = 10)
+{
+	char* end;
+	const long value = strtol(str, &end, base);
+	return end == str ? fallback : (int)value;
+}
+
+inline float ParseFloat(const char* str, float fallback = 0.0f)
+{
+	char* end;
+	const float value = strtof(str, &end);
+	return end == str ? fallback : value;
+}
 
 
 struct FramePlugin
@@ -51,7 +70,10 @@ struct FramePlugin
 		if (FRAME_EXTENSION(frame)->origMatrix != nullptr)
 		{
 			delete FRAME_EXTENSION(frame)->origMatrix;
+			FRAME_EXTENSION(frame)->origMatrix = nullptr;
 		}
+		// So a pointer still held to this frame no longer passes the owner check
+		FRAME_EXTENSION(frame)->owner = nullptr;
 		return frame;
 	}
 
@@ -59,6 +81,43 @@ struct FramePlugin
 	{
 		return copy;
 	}
+};
+
+// True while the frame is still part of a model and still belongs to this vehicle
+inline bool IsFrameOwnedBy(RwFrame *frame, CVehicle *vehicle)
+{
+	return frame->object.parent && FRAME_EXTENSION(frame)->owner == vehicle;
+}
+
+// Animated parts. Whatever comes from the node name is read once, when the part
+// is found, instead of on every frame.
+struct RotatingPart // f_gear, f_fan, f_spin
+{
+	RwFrame *frame;
+	float mult;
+	RwV3d *axis;
+};
+
+struct ShakePart // f_shake
+{
+	RwFrame *frame;
+	float mult;
+	float tilt;
+	RwV3d *axis;
+};
+
+struct PedalPart // f_gas, f_brake
+{
+	RwFrame *frame;
+	float angle[3]; // x, y, z
+	bool used[3];
+};
+
+struct SteerPart // f_steer, movsteer, steering_dummy
+{
+	RwFrame *frame;
+	float mult;
+	float extraMult;
 };
 
 class ExtendedData {
@@ -77,7 +136,7 @@ public:
 	// Characteristics
 	int8_t paintjob;
 	int32_t driverModel;
-	list<int> occupantsModels;
+	vector<int> occupantsModels;
 	uint8_t passAddChance;
 	int8_t doubleExhaust;
 	int8_t swingingChassis;
@@ -143,16 +202,17 @@ public:
 
 	RwFrame *triforkFrame;
 	RwFrame *hitchFrame;
-	list<RwFrame*> gearFrame;
-	list<RwFrame*> fanFrame;
-	list<RwFrame*> shakeFrame;
-	list<RwFrame*> gaspedalFrame;
-	list<RwFrame*> brakepedalFrame;
-	list<F_footpegs*> fpegFront;
-	list<F_footpegs*> fpegBack;
-	list<RwFrame*> spoilerFrames;
-	list<F_an*> anims;
-	list<RwFrame*> steer;
+	// vector rather than list: an empty list still costs one allocation each, per vehicle
+	vector<RotatingPart> gearFrame;
+	vector<RotatingPart> fanFrame;
+	vector<ShakePart> shakeFrame;
+	vector<PedalPart> gaspedalFrame;
+	vector<PedalPart> brakepedalFrame;
+	vector<F_footpegs*> fpegFront;
+	vector<F_footpegs*> fpegBack;
+	vector<RwFrame*> spoilerFrames;
+	vector<F_an*> anims;
+	vector<SteerPart> steer;
 
 	//Backfire
 	FxSystem_c* backfire[2];
@@ -275,35 +335,58 @@ public:
 	// ---- Destroy
 	~ExtendedData()
 	{
-		if (!anims.empty())
-		{
-			for (auto it : anims) delete it;
-		}
-		if (!fpegFront.empty())
-		{
-			for (auto it : fpegFront) delete it;
-		}
-		if (!fpegBack.empty())
-		{
-			for (auto it : fpegBack) delete it;
-		}
-		//Backfire
+		ClearParts();
+		ReleaseBackfire();
+	}
+
+	// Frees the per-part objects and forgets every animated part
+	void ClearParts()
+	{
+		for (F_an *it : anims) delete it;
+		for (F_footpegs *it : fpegFront) delete it;
+		for (F_footpegs *it : fpegBack) delete it;
+
+		gearFrame.clear();
+		fanFrame.clear();
+		shakeFrame.clear();
+		gaspedalFrame.clear();
+		brakepedalFrame.clear();
+		fpegFront.clear();
+		fpegBack.clear();
+		spoilerFrames.clear();
+		anims.clear();
+		steer.clear();
+	}
+
+	// Kills every exhaust particle system this vehicle created and frees their memory
+	void ReleaseBackfire()
+	{
 		for (int i = 0; i < 2; i++)
 		{
 			if (backfire[i]) backfire[i]->Kill();
 			if (backfireHigh[i]) backfireHigh[i]->Kill();
-			if (backfireMatrix[i]) delete backfireMatrix[i];
+			delete backfireMatrix[i];
+			backfire[i] = nullptr;
+			backfireHigh[i] = nullptr;
+			backfireMatrix[i] = nullptr;
 		}
 		//Backfire Extras
-		for (int i = 0; i < extraExhaustsCount; i++)
+		if (backfireExtra != nullptr)
 		{
-			if (backfireExtra != nullptr)
+			for (int i = 0; i < extraExhaustsCount; i++)
 			{
 				if (backfireExtra[i]) backfireExtra[i]->Kill();
 				if (backfireHighExtra[i]) backfireHighExtra[i]->Kill();
-				if (backfireMatrixExtra[i]) delete backfireMatrixExtra[i];
+				delete backfireMatrixExtra[i];
 			}
 		}
+		delete[] backfireExtra;
+		delete[] backfireHighExtra;
+		delete[] backfireMatrixExtra;
+		extraExhaustsCount = 0;
+		backfireExtra = nullptr;
+		backfireHighExtra = nullptr;
+		backfireMatrixExtra = nullptr;
 	}
 
 	// ---- ReInit
@@ -320,6 +403,9 @@ public:
 		memset(&flags, 0, sizeof(flags));
 		memset(speedoDigits, 0, sizeof(speedoDigits));
 		memset(speedoAtomics, 0, sizeof(speedoAtomics));
+		odometerFrame = nullptr;
+		memset(odometerDigits, 0, sizeof(odometerDigits));
+		memset(odometerAtomics, 0, sizeof(odometerAtomics));
 
 		popupFrame[0] = nullptr;
 		popupFrame[1] = nullptr;
@@ -327,41 +413,8 @@ public:
 		taxiSignMaterial = nullptr;
 		triforkFrame = nullptr;
 
-		gearFrame.clear();
-		fanFrame.clear();
-		shakeFrame.clear();
-		gaspedalFrame.clear();
-		brakepedalFrame.clear();
-		fpegFront.clear();
-		fpegBack.clear();
-		spoilerFrames.clear();
-		anims.clear();
-		steer.clear();
-
-		//Backfire
-		for (int i = 0; i < 2; i++)
-		{
-			if (backfire[i]) backfire[i]->Kill();
-			if (backfireHigh[i]) backfireHigh[i]->Kill();
-			if (backfireMatrix[i]) delete backfireMatrix[i];
-			backfire[i] = nullptr;
-			backfireHigh[i] = nullptr;
-			backfireMatrix[i] = nullptr;
-		}
-		//Backfire Extras
-		for (int i = 0; i < extraExhaustsCount; i++)
-		{
-			if (backfireExtra != nullptr)
-			{
-				if (backfireExtra[i]) backfireExtra[i]->Kill();
-				if (backfireHighExtra[i]) backfireHighExtra[i]->Kill();
-				if (backfireMatrixExtra[i]) delete backfireMatrixExtra[i];
-			}
-		}
-		extraExhaustsCount = 0;
-		backfireExtra = nullptr;
-		backfireHighExtra = nullptr;
-		backfireMatrixExtra = nullptr;
+		ClearParts();
+		ReleaseBackfire();
 	}
 };
 
