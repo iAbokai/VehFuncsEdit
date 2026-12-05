@@ -262,7 +262,7 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 				vehicle->m_vehicleAudio.m_nEngineBankSlotId = CAEVehicleAudioEntity__RequestBankSlot(sound2);
 			}
 			else {
-				if (useLog) lg << "Charac: ERROR '_se=' (sound engine) can't read values vehicle ID " << vehicle->m_nModelIndex << "\n";
+				if (useLog) lg << "Charac: ERROR '_se=' (sound engine) can't read values vehicle ID " << (uint16_t)vehicle->m_nModelIndex << "\n";
 			}
 		}
 
@@ -366,7 +366,7 @@ void FindVehicleCharacteristicsFromNode(RwFrame * frame, CVehicle * vehicle, boo
 
 		// Make driver be rendered in bus if it's already inside it (created in same frame)
 		CPed *busDriver = vehicle->m_pDriver;
-		if (busDriver) { busDriver->m_nPedFlags.bRenderPedInCar = true; }
+		if (busDriver) { busDriver->bRenderPedInCar = true; }
 	}
 
 	return;
@@ -418,7 +418,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 			// A model has 4 paintjob slots at most
 			if ((int)xdata.paintjob > 0 && (int)xdata.paintjob <= 4) {
 				if (useLog) lg << "Charac: Applying paintjob: " << (int)xdata.paintjob << " keep color " << (bool)xdata.flags.bPreservePaintjobColor << "\n";
-				vehicle->m_nVehicleFlags.bDontSetColourWhenRemapping = xdata.flags.bPreservePaintjobColor;
+				vehicle->bDontSetColourWhenRemapping = xdata.flags.bPreservePaintjobColor;
 				vehicle->SetRemap(xdata.paintjob - 1);
 				if (vehicle->m_nRemapTxd >= 0)
 				{
@@ -442,7 +442,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 			if (xdata.driverModel > 0) 
 			{
 				CPed * driver = vehicle->m_pDriver;
-				if (driver && driver->m_nModelIndex != xdata.driverModel)
+				if (driver && (uint16_t)driver->m_nModelIndex != xdata.driverModel)
 				{
 					char *a = (char*)driver;
 					if (a[0x484] == 1) //Createdby RANDOM
@@ -480,7 +480,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 						int maxPassengers = vehicle->m_nMaxPassengers;
 						bool isTaxi = false;
 						if (maxPassengers > 1) {
-							if (xdata.taxiSignMaterial || vehicle->m_nModelIndex == eModelID::MODEL_TAXI || vehicle->m_nModelIndex == eModelID::MODEL_CABBIE) {
+							if (xdata.taxiSignMaterial || (uint16_t)vehicle->m_nModelIndex == eModelID::MODEL_TAXI || (uint16_t)vehicle->m_nModelIndex == eModelID::MODEL_CABBIE) {
 								isTaxi = true;
 							}
 						}
@@ -528,7 +528,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 								tries++;
 								if (tries > 5) break;
 								
-							} while (model == driver->m_nModelIndex);
+							} while (model == (uint16_t)driver->m_nModelIndex);
 
 							if (pass) 
 							{
@@ -540,7 +540,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 								if (useLog) lg << "Charac: Adding passenger " << (i + 1) << " model " << model << "\n";
 
 								// The ID comes from model node names: it must really be a ped (7 = ped model info)
-								CBaseModelInfo *baseModelInfo = (model > 0) ? CModelInfo::GetModelInfo(model) : nullptr;
+								CBaseModelInfo *baseModelInfo = (model > 0) ? GetModelInfoById(model) : nullptr;
 
 								// Creating a ped with a full ped pool crashes the game
 								if (CPools::ms_pPedPool->GetNoOfFreeSpaces() == 0)
@@ -553,7 +553,7 @@ void SetCharacteristicsInRender(CVehicle * vehicle, bool bReSearch)
 									pos.x = vehicle->m_placement.m_vPosn.x;
 									pos.y = vehicle->m_placement.m_vPosn.y;
 									pos.z = vehicle->m_placement.m_vPosn.z;
-									CPedModelInfo *modelInfo = (CPedModelInfo *)CModelInfo::GetModelInfo(model);
+									CPedModelInfo *modelInfo = (CPedModelInfo *)GetModelInfoById(model);
 									if (useLog) lg << "Charac: creating ped " << (i + 1) << " model " << model << "\n";
 									pass = CPopulation::AddPed((ePedType)modelInfo->m_nPedType, model, pos, 0);
 									if (useLog) lg << "Charac: ped created, get door " << (i + 1) << " model " << model << "\n";
@@ -586,14 +586,14 @@ void SetCharacteristicsForIndieHandling(CVehicle * vehicle, bool bReSearch)
 		if (xdata.doubleExhaust >= 0) 
 		{
 			if (useLog) lg << "'Double Exhaust' changed to " << (int)xdata.doubleExhaust << "\n";
-			vehicle->m_pHandlingData->m_nModelFlags.m_bDoubleExhaust = xdata.doubleExhaust;
+			vehicle->m_pHandlingData->m_bDoubleExhaust = xdata.doubleExhaust;
 		}
 
 		// Swinging chassis
 		if (xdata.swingingChassis >= 0)
 		{
 			vehicle->m_nHandlingFlags.bSwingingChassis = xdata.swingingChassis;
-			vehicle->m_pHandlingData->m_nHandlingFlags.m_bSwingingChassis = xdata.swingingChassis;
+			vehicle->m_pHandlingData->m_bSwingingChassis = xdata.swingingChassis;
 			CAutomobile *automobile = reinterpret_cast<CAutomobile*>(vehicle);
 			const int subClass = vehicle->m_nVehicleSubClass;
 			if (subClass == VEHICLE_BIKE || subClass == VEHICLE_BMX || subClass == VEHICLE_BOAT || subClass == VEHICLE_TRAIN) {
@@ -601,7 +601,7 @@ void SetCharacteristicsForIndieHandling(CVehicle * vehicle, bool bReSearch)
 			}
 			else if (xdata.swingingChassis == 1) {
 				// ref 6B0F3B
-				int modelId = vehicle->m_nModelIndex;
+				int modelId = (uint16_t)vehicle->m_nModelIndex;
 				float angle = 0.02f;
 				automobile->m_swingingChassis.m_nDoorState = eDoorState::DOOR_HIT_MAX_END;
 				if (modelId == 598 || modelId == 419)

@@ -13,12 +13,12 @@
 float GetVehicleSpeedRealistic(CVehicle * vehicle)
 {
 	float wheelSpeed = 0.0;
-	CVehicleModelInfo * vehicleModelInfo = (CVehicleModelInfo *)CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+	CVehicleModelInfo * vehicleModelInfo = (CVehicleModelInfo *)GetModelInfoById((uint16_t)vehicle->m_nModelIndex);
 	if (vehicle->m_nVehicleSubClass == VEHICLE_BIKE || vehicle->m_nVehicleSubClass == VEHICLE_BMX)
 	{
 		CBike * bike = (CBike *)vehicle;
-		wheelSpeed = ((bike->m_fWheelSpeed[0] * vehicleModelInfo->m_fWheelSizeFront) +
-			(bike->m_fWheelSpeed[1] * vehicleModelInfo->m_fWheelSizeRear)) / 2.0f;
+		wheelSpeed = ((bike->m_aWheelAngularVelocity[0] * vehicleModelInfo->m_fWheelSizeFront) +
+			(bike->m_aWheelAngularVelocity[1] * vehicleModelInfo->m_fWheelSizeRear)) / 2.0f;
 	}
 	else if (vehicle->m_nVehicleSubClass == VEHICLE_AUTOMOBILE || vehicle->m_nVehicleSubClass == VEHICLE_MTRUCK || vehicle->m_nVehicleSubClass == VEHICLE_QUAD)
 	{
@@ -38,7 +38,7 @@ float GetVehicleSpeedRealistic(CVehicle * vehicle)
 
 int GetDefaultLodForInteriorMinor(CVehicle *vehicle) {
 	int setLod = -2;
-	if (vehicle->m_nVehicleFlags.bIsBig || vehicle->m_nVehicleFlags.bIsBus || vehicle->m_nVehicleSubClass == VEHICLE_PLANE || vehicle->m_nVehicleSubClass == VEHICLE_HELI)
+	if (vehicle->bIsBig || vehicle->bIsBus || vehicle->m_nVehicleSubClass == VEHICLE_PLANE || vehicle->m_nVehicleSubClass == VEHICLE_HELI)
 	{
 		setLod = -9;
 	}
@@ -48,10 +48,10 @@ int GetDefaultLodForInteriorMinor(CVehicle *vehicle) {
 bool ChangePedModel(CPed *ped, int model, CVehicle *vehicle, int passengerId)
 {
 	// The ID comes from model node names: it must really be a ped (7 = ped model info)
-	CBaseModelInfo *baseModelInfo = (model > 0) ? CModelInfo::GetModelInfo(model) : nullptr;
+	CBaseModelInfo *baseModelInfo = (model > 0) ? GetModelInfoById(model) : nullptr;
 	if (baseModelInfo && baseModelInfo->GetModelType() == 7 && LoadModel(model))
 	{
-		CPedModelInfo *modelInfo = (CPedModelInfo *)CModelInfo::GetModelInfo(model);
+		CPedModelInfo *modelInfo = (CPedModelInfo *)GetModelInfoById(model);
 		int animGroupBackup = ped->m_nAnimGroup;
 		ped->DeleteRwObject();
 		ped->m_nModelIndex = -1;

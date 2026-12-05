@@ -1,8 +1,19 @@
 #pragma once
 #include "plugin.h"
+#include "CModelInfo.h"
 #include "MatrixBackup.h"
 #include <time.h>
 #include <stdlib.h>
+#include <algorithm>
+#include <fstream>
+#include <functional>
+#include <list>
+#include <map>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 // Mod funcs
@@ -21,6 +32,22 @@ extern unsigned int FramePluginOffset;
 #define FRAME_EXTENSION(frame) ((FramePlugin *)((unsigned int)frame + FramePluginOffset))
 
 CVector* GetVehicleDummyPosAdapted(CVehicle* vehicle, int dummyId);
+
+// Older plugin-sdk versions had this as plugin::Random and the current one does
+// not. It keeps the same formula, on top of rand()/srand(), so seeded vehicles
+// (saved cars, fixed seeds) pick the same variations as before.
+inline unsigned int Random(unsigned int min, unsigned int max)
+{
+	return min + (rand() % (max - min + 1));
+}
+
+// Asks the game itself, as older plugin-sdk versions did. The current one reads
+// the model table's address once when the mod loads, which would be stale if a
+// limit adjuster loaded after VehFuncs and moved the table.
+inline CBaseModelInfo* GetModelInfoById(int modelId)
+{
+	return plugin::CallAndReturn<CBaseModelInfo*, 0x403DA0, int>(modelId);
+}
 
 // Number parsing for node names and ini values. std::stoi/std::stof throw when
 // there is no number to read and nothing catches it, so a typo in a model's node

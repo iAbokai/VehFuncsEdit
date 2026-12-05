@@ -32,7 +32,7 @@ void ProcessShake(CVehicle *vehicle, vector<ShakePart> &parts)
 	xdata.dotLife += CTimer::ms_fTimeStep * (0.2f * ((xdata.smoothGasPedal * 2.0f) + 1.0f));
 	if (xdata.dotLife >= 100.0f) xdata.dotLife = 1.0f;
 
-	const bool engineRunning = vehicle->m_nVehicleFlags.bEngineOn && vehicle->m_fHealth > 0 && !vehicle->m_nVehicleFlags.bEngineBroken && !vehicle->m_nVehicleFlags.bIsDrowning;
+	const bool engineRunning = vehicle->bEngineOn && vehicle->m_fHealth > 0 && !vehicle->bEngineBroken && !vehicle->bIsDrowning;
 
 	// Get noise (the same for every part of this vehicle)
 	const float noise = engineRunning ? SimplexNoise::noise(xdata.dotLife) : 0.0f;

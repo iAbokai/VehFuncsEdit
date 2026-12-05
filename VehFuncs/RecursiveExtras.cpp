@@ -67,7 +67,7 @@ bool ClassConditionsValid(string nodeName, int from, CVehicle *vehicle)
 			from++;
 			if (vehicle->m_pDriver) {
 				int pedpedstatId = *(uint32_t*)(vehicle->m_pDriver->m_pStats);
-				if (vehicle->m_pDriver->m_nModelIndex == MODEL_BFOST) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
+				if ((uint16_t)vehicle->m_pDriver->m_nModelIndex == MODEL_BFOST) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
 				if (pedpedstatId == ParseInt(&nodeName[from], -1)) return true;
 			}
 			from++;
@@ -79,7 +79,7 @@ bool ClassConditionsValid(string nodeName, int from, CVehicle *vehicle)
 			from += 2;
 			if (!vehicle->m_pDriver) return true;
 			int pedpedstatId = *(uint32_t*)(vehicle->m_pDriver->m_pStats);
-			if (vehicle->m_pDriver->m_nModelIndex == 10) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
+			if ((uint16_t)vehicle->m_pDriver->m_nModelIndex == 10) pedpedstatId = 24; // by default BFOST is STAT_STREET_GIRL, consider STAT_OLD_GIRL
 			if (pedpedstatId != ParseInt(&nodeName[from], -1)) return true;
 			from++;
 		}

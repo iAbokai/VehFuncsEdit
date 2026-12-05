@@ -254,7 +254,7 @@ public:
 			{
 				regs.edx = *(uint32_t*)(regs.ecx + 0xCC); //mov     edx, [ecx+0CCh]
 				CVehicle *vehicle = (CVehicle *)regs.esi;
-				tempVehicleModel = vehicle->m_nModelIndex;
+				tempVehicleModel = (uint16_t)vehicle->m_nModelIndex;
 			});
 			MakeInline<0x006E3D9C, 0x006E3D9C + 6>([](reg_pack& regs)
 			{
@@ -302,7 +302,7 @@ public:
 				ExtraData& xdata = extraInfo.Get(vehicle);
 				if (!xdata.flags.bHandling)
 				{
-					if (vehicle->m_nModelIndex > 0)
+					if ((uint16_t)vehicle->m_nModelIndex > 0)
 					{
 						if (SetIndieNewHandling(vehicle, vehicle->m_pHandlingData, false))
 							xdata.flags.bHandling = true;
@@ -371,14 +371,14 @@ public:
 						}
 						else
 						{
-							modelInfo = CModelInfo::GetModelInfo(entity->m_nModelIndex);
+							modelInfo = GetModelInfoById((uint16_t)entity->m_nModelIndex);
 							if (modelInfo) colModel = modelInfo->m_pColModel;
 						}
 					}
 				}
 				else
 				{
-					modelInfo = CModelInfo::GetModelInfo(entity->m_nModelIndex);
+					modelInfo = GetModelInfoById((uint16_t)entity->m_nModelIndex);
 					if (modelInfo) colModel = modelInfo->m_pColModel;
 				}
 				regs.eax = (uint32_t)colModel;
@@ -388,7 +388,7 @@ public:
 			MakeInline<0x006B89D4>([](reg_pack& regs)
 			{
 				CVehicle* vehicle = (CVehicle*)regs.ebx;
-				CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+				CBaseModelInfo* modelInfo = GetModelInfoById((uint16_t)vehicle->m_nModelIndex);
 
 				regs.esi = (uint32_t)modelInfo;
 
@@ -755,13 +755,13 @@ public:
 		{
 			//lg << "vehiclePreRenderEvent, frame " << CTimer::m_FrameCounter << " vehicle " << vehicle << "\n";
 
-			lastRenderedVehicleModel = vehicle->m_nModelIndex;
+			lastRenderedVehicleModel = (uint16_t)vehicle->m_nModelIndex;
 			if (iniLogModelRender)
 			{
 				lg << "After Pre Render " << lastRenderedVehicleModel << "\n";
 				lg.flush();
 			}
-			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x100000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", vehicle->m_nModelIndex, ": Game will crash. Check MixMods' CrashInfo list.");
+			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x100000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", (uint16_t)vehicle->m_nModelIndex, ": Game will crash. Check MixMods' CrashInfo list.");
 		};
 
 		// -- On vehicle render
@@ -782,13 +782,13 @@ public:
 
 			tempVehicleModel = -1;
 			lastInitializedVehicleModel = -1;
-			lastRenderedVehicleModel = vehicle->m_nModelIndex;
+			lastRenderedVehicleModel = (uint16_t)vehicle->m_nModelIndex;
 			if (iniLogModelRender)
 			{
 				lg << "Before Render " << lastRenderedVehicleModel << "\n";
 				lg.flush();
 			}
-			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x10000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", vehicle->m_nModelIndex, " (start): Game will crash. Check MixMods' CrashInfo list.");
+			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x10000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", (uint16_t)vehicle->m_nModelIndex, " (start): Game will crash. Check MixMods' CrashInfo list.");
 
 			// Reset material stuff (after render) - doesn't work on .after, I don't know why...
 			RestoreResetMats();
@@ -889,7 +889,7 @@ public:
 				if (xdata.kms == -1.0f)
 				{
 					float factorA = Random(5000.0f, 300000.0f);
-					if (vehicle->m_nVehicleFlags.bIsDamaged) factorA *= 2.0f;
+					if (vehicle->bIsDamaged) factorA *= 2.0f;
 					float factorB = Random(0.0f, vehicle->m_fDirtLevel * 20000.0f);
 					xdata.kms = (factorA + factorB) * 40.0f;
 					//if (useLog) lg << (int)xdata.kms << ".\n";
@@ -1047,7 +1047,7 @@ public:
 			}
 			// Drop the exhaust effects with the engine off. This way it not only saves
 			// memory but also keeps adapted to Tuning Mod exhaust position updates
-			if (!vehicle->m_nVehicleFlags.bEngineOn && xdata.flags.bBackfireIsUpdated)
+			if (!vehicle->bEngineOn && xdata.flags.bBackfireIsUpdated)
 			{
 				xdata.ReleaseBackfire();
 				xdata.flags.bBackfireIsUpdated = false;
@@ -1059,31 +1059,31 @@ public:
 
 					bool isDoubleExhaust = false;
 					int vehicleExtra0 = vehicle->m_anExtras[0];
-					if (vehicle->m_nModelIndex == eModelID::MODEL_FCR900 && vehicleExtra0 == 1) {
+					if ((uint16_t)vehicle->m_nModelIndex == eModelID::MODEL_FCR900 && vehicleExtra0 == 1) {
 						isDoubleExhaust = true;
 					}
-					else if (vehicle->m_nModelIndex == eModelID::MODEL_BF400 && vehicleExtra0 == 2)
+					else if ((uint16_t)vehicle->m_nModelIndex == eModelID::MODEL_BF400 && vehicleExtra0 == 2)
 					{
 						isDoubleExhaust = true;
 					}
 					else {
-						isDoubleExhaust = vehicle->m_pHandlingData->m_nModelFlags.m_bDoubleExhaust;
+						isDoubleExhaust = vehicle->m_pHandlingData->m_bDoubleExhaust;
 					}
 
 					if (xdata.flags.bBackfireIsUpdated == false)
 					{
 						xdata.flags.bBackfireIsUpdated = true;
-						CVehicleModelInfo* vehModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+						CVehicleModelInfo* vehModelInfo = (CVehicleModelInfo*)GetModelInfoById((uint16_t)vehicle->m_nModelIndex);
 						if (vehModelInfo) {
 							RwV3d exhaustPos;
 							RwV3d exhaustPosAdditional;
 							bool useAdditionalExhaustPos = false;
 							RwMatrix* vehicleMatrix = (RwMatrix*)vehicle->m_matrix;
 
-							if (vehicle->m_nModelIndex == eModelID::MODEL_NRG500 && (vehicleExtra0 == 0 || vehicleExtra0 == 1)) {
+							if ((uint16_t)vehicle->m_nModelIndex == eModelID::MODEL_NRG500 && (vehicleExtra0 == 0 || vehicleExtra0 == 1)) {
 								if (CVector* additionalDummyPos = GetVehicleDummyPosAdapted(vehicle, 11))
 								{
-									exhaustPosAdditional = additionalDummyPos->ToRwV3d();
+									exhaustPosAdditional = *additionalDummyPos;
 									useAdditionalExhaustPos = true;
 								}
 							}
@@ -1093,13 +1093,13 @@ public:
 							exhaustPos.y = resultDummyPos ? resultDummyPos->y : 0.0f;
 							exhaustPos.z = resultDummyPos ? resultDummyPos->z : 0.0f;
 
-							FxSystemBP_c* blueprint = g_fxMan.FindFxSystemBP("backfire");
+							FxSystemBP_c* blueprint = g_fxMan.FindFxSystemBP(const_cast<char*>("backfire"));
 							if (blueprint == nullptr)
 							{
-								blueprint = g_fxMan.FindFxSystemBP("gunflash");
+								blueprint = g_fxMan.FindFxSystemBP(const_cast<char*>("gunflash"));
 							}
 
-							FxSystemBP_c* blueprintHigh = g_fxMan.FindFxSystemBP("backfire_high"); 
+							FxSystemBP_c* blueprintHigh = g_fxMan.FindFxSystemBP(const_cast<char*>("backfire_high")); 
 							if (blueprintHigh == nullptr)
 							{
 								blueprintHigh = blueprint;
@@ -1223,7 +1223,7 @@ public:
 			// Process material stuff (before render)
 			if (xdata.taxiSignMaterial)
 			{
-				if (reinterpret_cast<CAutomobile*>(vehicle)->taxiAvaliable & 1)
+				if (reinterpret_cast<CAutomobile*>(vehicle)->m_nAutomobileFlags.bTaxiLight)
 				{
 					resetMats.push_back(std::make_pair(reinterpret_cast<unsigned int *>(&xdata.taxiSignMaterial->surfaceProps.ambient), *reinterpret_cast<unsigned int *>(&xdata.taxiSignMaterial->surfaceProps.ambient)));
 					xdata.taxiSignMaterial->surfaceProps.ambient = 10.0f;
@@ -1275,7 +1275,7 @@ public:
 			}
 
 
-			if (vehicle->m_nVehicleFlags.bEngineOn)
+			if (vehicle->bEngineOn)
 			{
 				// Process gear
 				if (!xdata.gearFrame.empty()) ProcessRotatePart(vehicle, xdata.gearFrame, true);
@@ -1292,7 +1292,7 @@ public:
 			// Process brake pedal
 			if (!xdata.brakepedalFrame.empty()) ProcessPedal(vehicle, xdata.brakepedalFrame, 2);
 
-			if (vehicle->m_fHealth > 0 && !vehicle->m_nVehicleFlags.bEngineBroken && !vehicle->m_nVehicleFlags.bIsDrowning)
+			if (vehicle->m_fHealth > 0 && !vehicle->bEngineBroken && !vehicle->bIsDrowning)
 			{
 				// Process anims
 				if (!xdata.anims.empty()) ProcessAnims(vehicle, xdata.anims);
@@ -1320,11 +1320,11 @@ public:
 			// Process steer
 			if (!xdata.steer.empty()) ProcessSteer(vehicle, xdata.steer);
 
-			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x10000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", vehicle->m_nModelIndex, " (end): Game will crash. Check MixMods' CrashInfo list.");
+			if ((uintptr_t)vehicle->m_pRwClump < (uintptr_t)0x10000 && iniShowCrashInfos) LogVehicleModelWithText("GAME CRASH Clump is invalid on vehicle model ID ", (uint16_t)vehicle->m_nModelIndex, " (end): Game will crash. Check MixMods' CrashInfo list.");
 		
 			if (iniLogModelRender)
 			{
-				lg << "VehFuncs Update Finished " << vehicle->m_nModelIndex << "\n";
+				lg << "VehFuncs Update Finished " << (uint16_t)vehicle->m_nModelIndex << "\n";
 				lg.flush();
 			}
 		};
@@ -1355,7 +1355,7 @@ public:
 
 			if (iniLogModelRender)
 			{
-				lg << "Render Finished " << vehicle->m_nModelIndex << "\n";
+				lg << "Render Finished " << (uint16_t)vehicle->m_nModelIndex << "\n";
 				lg.flush();
 			}
 
@@ -1462,7 +1462,7 @@ public:
 									for (list<string>::iterator it = classList.begin(); it != classList.end(); ++it) {
 										lg << *it << " ";
 									}
-									lg << "\nExtras: --- Starting extras for veh ID " << vehicle->m_nModelIndex << "\n";
+									lg << "\nExtras: --- Starting extras for veh ID " << (uint16_t)vehicle->m_nModelIndex << "\n";
 								}
 
 								ProcessExtraRecursive(frame, vehicle);
@@ -1974,9 +1974,9 @@ public:
 						reinterpret_cast<CAutomobile*>(vehicle)->m_swingingChassis.m_nDoorState = eDoorState::DOOR_NOTHING;
 						CVisibilityPlugins::SetFrameHierarchyId(frame, 1);
 						// some peoples uses 'body' instead of 'chassis' to disable it without changing the handling flag
-						vehicle->m_pHandlingData->m_nHandlingFlags.m_bSwingingChassis = false;
+						vehicle->m_pHandlingData->m_bSwingingChassis = false;
 						vehicle->m_nHandlingFlags.bSwingingChassis = false;
-						if (useLog) lg << "Error fixed: Using '" << name << "' as chassis for vehicle id " << vehicle->m_nModelIndex << "\n";
+						if (useLog) lg << "Error fixed: Using '" << name << "' as chassis for vehicle id " << (uint16_t)vehicle->m_nModelIndex << "\n";
 						noChassis = false;
 					}
 				}
@@ -2004,7 +2004,7 @@ bool SetIndieNewHandling(CVehicle* vehicle, tHandlingData* originalHandling, boo
 {
 	if (!originalHandling)
 	{
-		lg << "ERROR: Original handling isn't valid - " << (int)originalHandling << " - model ID " << vehicle->m_nModelIndex << "\n";
+		lg << "ERROR: Original handling isn't valid - " << (int)originalHandling << " - model ID " << (uint16_t)vehicle->m_nModelIndex << "\n";
 		lg.flush();
 		MessageBoxA(0, "ERROR: Original handling isn't valid. It's recommended not to continue playing, report the problem sending the IndieVehicles.log.", "IndieVehicles", 0);
 		return false;
@@ -2047,11 +2047,11 @@ void WriteTiresToNewHandling(tExtendedHandlingData* handling, bool newTires)
 
 CColModel* SetNewCol(CVehicle* vehicle)
 {
-	CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+	CBaseModelInfo* modelInfo = GetModelInfoById((uint16_t)vehicle->m_nModelIndex);
 	CColModel* originalColModel = modelInfo ? modelInfo->m_pColModel : nullptr;
 	if (!originalColModel || !originalColModel->m_pColData)
 	{
-		lg << "ERROR: No col model to copy for model ID " << vehicle->m_nModelIndex << "\n";
+		lg << "ERROR: No col model to copy for model ID " << (uint16_t)vehicle->m_nModelIndex << "\n";
 		lg.flush();
 		return nullptr;
 	}
@@ -2089,7 +2089,7 @@ CVector *GetVehicleDummyPosAdapted(CVehicle* vehicle, int dummyId) {
 				return &tempDummyPosResult;
 			}
 		}
-		CVehicleModelInfo* vehModelInfo = (CVehicleModelInfo*)CModelInfo::GetModelInfo(vehicle->m_nModelIndex);
+		CVehicleModelInfo* vehModelInfo = (CVehicleModelInfo*)GetModelInfoById((uint16_t)vehicle->m_nModelIndex);
 		if (vehModelInfo && vehModelInfo->m_pVehicleStruct && dummyId < 15) {
 			return &vehModelInfo->m_pVehicleStruct->m_avDummyPos[dummyId];
 		}

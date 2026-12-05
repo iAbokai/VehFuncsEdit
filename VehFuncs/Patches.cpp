@@ -30,9 +30,9 @@ namespace Patches
 	void __cdecl RenderBusCheck(CVehicle *veh)
 	{
 		valid = 1;
-		if (veh->m_nVehicleFlags.bIsBus) 
+		if (veh->bIsBus) 
 		{
-			int model = veh->m_nModelIndex;
+			int model = (uint16_t)veh->m_nModelIndex;
 			if (model == MODEL_BUS)
 			{
 				valid = 1;
@@ -377,7 +377,7 @@ namespace Patches
 	void __cdecl IsLawEnforcementCheck(CVehicle *veh)
 	{
 		valid = false;
-		if (veh && veh->m_nModelIndex > 0) {
+		if (veh && (uint16_t)veh->m_nModelIndex > 0) {
 			ExtendedData &xdata = xData.Get(veh);
 			if (&xdata != nullptr) {
 				if (xdata.coplightFrame != nullptr) valid = true;
@@ -417,7 +417,7 @@ namespace Patches
 	void __cdecl UseCopLightsCheck(CVehicle *veh)
 	{
 		valid = 0;
-		if (veh->m_nVehicleFlags.bSirenOrAlarm) 
+		if (veh->bSirenOrAlarm) 
 		{
 			ExtendedData &xdata = xData.Get(veh);
 			valid = xdata.coplightFrame ? 1 : 0;
@@ -455,7 +455,7 @@ namespace Patches
 
 	void CheckCrashWorldRemove_ShowCrash_FuncB(CEntity *entity)
 	{
-		LogVehicleModelWithText("GAME CRASH CWorld::Remove: On model ID ", entity->m_nModelIndex, ": Maybe is NOT related to this model, but other game bug. Check '0x00563289' on MixMods' Crash List.");
+		LogVehicleModelWithText("GAME CRASH CWorld::Remove: On model ID ", (uint16_t)entity->m_nModelIndex, ": Maybe is NOT related to this model, but other game bug. Check '0x00563289' on MixMods' Crash List.");
 	}
 
 	void __declspec(naked) CheckCrashWorldRemove()

@@ -73,44 +73,44 @@ void repairCallback(const repairCallbackStructure *test)
 void ApplyCheckRepair (){
 	addRepairCallback(repairCallback);
 
-	injectorAddons::MakeInlineAutoCallOriginal<0x006A04E3>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006A04E3>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.edi;
 		callexternalCallbacks(cbdata);
 	});
 
-	injectorAddons::MakeInlineAutoCallOriginal<0x006A3466>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006A3466>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.edi;
 		callexternalCallbacks(cbdata);
 	});
 
-	//injectorAddons::MakeInlineAutoCallOriginal<0x006B0AD8>([](reg_pack &regs) {
+	//injectorAddons::MakeInlineAutoCallOriginal<0x006B0AD8>([](injectorAddons::reg_pack &regs) {
 	//	repairCallbackStructure cbdata;
 	//	cbdata.veh = (CVehicle *)regs.esi;
 	//	callexternalCallbacks(cbdata);
 	//});
 
-	injectorAddons::MakeInlineAutoCallOriginal<0x006C4539>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006C4539>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.esi;
 		callexternalCallbacks(cbdata);
 	});
 
-	injectorAddons::MakeInlineAutoCallOriginal<0x006CABBC>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006CABBC>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.edi;
 		callexternalCallbacks(cbdata);
 	});
 
-	injectorAddons::MakeInlineAutoCallOriginal<0x006CE2BC>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006CE2BC>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.edi;
 		callexternalCallbacks(cbdata);
 	});
 
 	// CVehicle::SetComponentVisibility
-	injectorAddons::MakeInlineAutoCallOriginal<0x006D2721>([](reg_pack &regs) {
+	injectorAddons::MakeInlineAutoCallOriginal<0x006D2721>([](injectorAddons::reg_pack &regs) {
 		repairCallbackStructure cbdata;
 		cbdata.veh = (CVehicle *)regs.ecx;
 		callexternalCallbacks(cbdata);

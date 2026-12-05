@@ -12,7 +12,7 @@ void ProcessPopup(CVehicle *vehicle, ExtendedData *xdata)
 	float y = 0;
 	float z = 0;
 
-	const bool lightsOn = vehicle->m_nVehicleFlags.bLightsOn || vehicle->m_nOverrideLights == 2;
+	const bool lightsOn = vehicle->bLightsOn || vehicle->m_nOverrideLights == 2;
 	const float target = lightsOn ? 1.0f : 0.0f;
 
 	// Forget dead nodes, then stop early if both lights are already where they should be

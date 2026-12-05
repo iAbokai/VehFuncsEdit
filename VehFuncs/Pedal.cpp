@@ -25,7 +25,7 @@ void ProcessPedal(CVehicle *vehicle, vector<PedalPart> &parts, int mode)
 {
 	static const unsigned int axes[3] = { 0x008D2E00, 0x008D2E0C, 0x008D2E18 }; // x, y, z
 
-	const bool engineRunning = vehicle->m_nVehicleFlags.bEngineOn && vehicle->m_fHealth > 0 && !vehicle->m_nVehicleFlags.bEngineBroken && !vehicle->m_nVehicleFlags.bIsDrowning;
+	const bool engineRunning = vehicle->bEngineOn && vehicle->m_fHealth > 0 && !vehicle->bEngineBroken && !vehicle->bIsDrowning;
 
 	ExtendedData &xdata = xData.Get(vehicle);
 	const float pedal = (mode == 1) ? xdata.smoothGasPedal : xdata.smoothBrakePedal;

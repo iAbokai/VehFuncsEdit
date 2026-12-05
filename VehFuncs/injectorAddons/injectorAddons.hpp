@@ -2,7 +2,12 @@
 #ifndef INJECTOR_HAS_INJECTORADDONS_HPP
 #define INJECTOR_HAS_INJECTORADDONS_HPP
 
-namespace injector
+#include <cstdint>
+#include <stdexcept>
+
+// Lives in injectorAddons: the current plugin-sdk defines a different
+// injector::reg_pack, and this layout must match the assembly below.
+namespace injectorAddons
 {
 	struct reg_pack
 	{
@@ -57,7 +62,7 @@ namespace injectorAddons{
 		template<class T>
 		struct wrapper
 		{
-			static void call(injector::reg_pack* regs)
+			static void call(reg_pack* regs)
 			{
 				T fun; fun(*regs);
 			}
@@ -113,25 +118,6 @@ namespace injectorAddons{
 
 
 
-	template<uintptr_t at, uintptr_t end, class FuncT>
-	void MakeInlineAutoCallOriginal(FuncT func)
-	{
-		static FuncT static_func = func;    // Stores the func object
-		memcpy(&static_func, &func, sizeof(FuncT));                 //
-
-		// Encapsulates the call to static_func
-		struct Caps
-		{
-			void operator()(injector::reg_pack& regs)
-			{
-				static_func(regs);
-			}
-		};
-
-		// Does the actual MakeInline
-		return MakeInlineAutoCallOriginal<Caps>(injector::lazy_pointer<at>::get(), injector::lazy_pointer<end>::get());
-	}
-
 	template<class FuncT>
 	void MakeInlineAutoCallOriginal(injector::memory_pointer_tr at)
 	{
@@ -160,6 +146,25 @@ namespace injectorAddons{
 	{
 		//injector::MakeRangedNOP(at, end);
 		MakeInlineAutoCallOriginal<FuncT>(at);
+	}
+
+	template<uintptr_t at, uintptr_t end, class FuncT>
+	void MakeInlineAutoCallOriginal(FuncT func)
+	{
+		static FuncT static_func = func;    // Stores the func object
+		memcpy(&static_func, &func, sizeof(FuncT));                 //
+
+		// Encapsulates the call to static_func
+		struct Caps
+		{
+			void operator()(reg_pack& regs)
+			{
+				static_func(regs);
+			}
+		};
+
+		// Does the actual MakeInline
+		return MakeInlineAutoCallOriginal<Caps>(injector::lazy_pointer<at>::get(), injector::lazy_pointer<end>::get());
 	}
 
 	template<uintptr_t at, class FuncT>
